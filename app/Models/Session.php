@@ -10,7 +10,7 @@ class Session extends Model
     use HasFactory;
 
     protected $fillable = [
-        'price','employee_id','notes','time_or_num','improvement_percentage','type','visit_id'
+        'price', 'employee_id', 'supervisor_id', 'notes', 'time_or_num', 'improvement_percentage', 'type', 'visit_id'
     ];
     /**
      * @return HasMany
@@ -25,6 +25,11 @@ class Session extends Model
     public function employee()
     {
         return $this->belongsTo(Employee::class, 'employee_id');
+    }
+
+    public function supervisor()
+    {
+        return $this->belongsTo(Employee::class, 'supervisor_id');
     }
     public function protocol()
     {

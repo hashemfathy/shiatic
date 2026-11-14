@@ -112,50 +112,6 @@ class RoomRentalPage extends Page implements HasForms
                     ])
                     ->columns(3),
 
-                Section::make('بيانات الأشخاص / العملاء المرافقين (شخص أو أكثر)')
-                    ->description('أدخل بيانات الشخص أو الأشخاص المستفيدين من الغرفة')
-                    ->schema([
-                        Repeater::make('attendees')
-                            ->label('قائمة الأشخاص')
-                            ->schema([
-                                TextInput::make('name')
-                                    ->label('الاسم بالكامل')
-                                    ->required()
-                                    ->maxLength(255),
-
-                                TextInput::make('phone')
-                                    ->label('رقم الهاتف')
-                                    ->tel()
-                                    ->required()
-                                    ->maxLength(255),
-
-                                Select::make('gender')
-                                    ->label('الجنس')
-                                    ->options([
-                                        'male' => 'ذكر',
-                                        'female' => 'أنثى',
-                                    ])
-                                    ->required()
-                                    ->default('male'),
-
-                                TextInput::make('age')
-                                    ->label('السن')
-                                    ->numeric()
-                                    ->minValue(1)
-                                    ->maxValue(120),
-
-                                Textarea::make('notes')
-                                    ->label('الشكوى / الملاحظات الخاصة بالشخص')
-                                    ->rows(2)
-                                    ->columnSpanFull(),
-                            ])
-                            ->columns(2)
-                            ->minItems(1)
-                            ->defaultItems(1)
-                            ->addActionLabel('➕ إضافة شخص آخر للغرفة')
-                            ->columnSpanFull(),
-                    ]),
-
                 Section::make('ملاحظات إضافية')
                     ->schema([
                         Textarea::make('notes')
@@ -189,6 +145,15 @@ class RoomRentalPage extends Page implements HasForms
         $price = round($duration * $pricePerMinute, 2);
 
         $attendees = $data['attendees'] ?? [];
+        if (empty($attendees)) {
+            $attendees = [[
+                'name' => $specialistName,
+                'phone' => $specialistPhone,
+                'gender' => 'male',
+                'age' => null,
+                'notes' => null,
+            ]];
+        }
         $attendeeCount = count($attendees);
 
         $hourStr = $data['hour'];

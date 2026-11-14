@@ -186,7 +186,7 @@ class SpecialistDayOff extends Model
             // MySQL DAYOFWEEK: 1 = Sunday, ..., 7 = Saturday
             $mysqlDayOfWeek = $dayOfWeek + 1;
 
-            $visits = Visit::with(['client', 'sessions'])
+            $visits = Visit::with(['client', 'sessions', 'request'])
                 ->whereDate('date', '>=', today()->toDateString())
                 ->whereRaw('DAYOFWEEK(date) = ?', [$mysqlDayOfWeek])
                 ->whereHas('sessions', function ($q) use ($employeeId) {
@@ -233,7 +233,7 @@ class SpecialistDayOff extends Model
                     return true;
                 }
 
-                $durationMinutes = (int)($visit->duration ?? 60);
+                $durationMinutes = (int)($visit->duration ?? $visit->request?->total_duration ?? 60);
                 if ($durationMinutes <= 0) {
                     $durationMinutes = 60;
                 }
@@ -254,7 +254,7 @@ class SpecialistDayOff extends Model
 
         $formattedDate = Carbon::parse($date)->format('Y-m-d');
 
-        $visits = Visit::with(['client', 'sessions'])
+        $visits = Visit::with(['client', 'sessions', 'request'])
             ->whereDate('date', $formattedDate)
             ->whereHas('sessions', function ($q) use ($employeeId) {
                 $q->where('employee_id', $employeeId);
@@ -277,7 +277,7 @@ class SpecialistDayOff extends Model
         }
 
         return $visits->filter(function ($visit) use ($formattedDate, $offStart, $offEnd) {
-            $durationMinutes = (int)($visit->duration ?? 60);
+            $durationMinutes = (int)($visit->duration ?? $visit->request?->total_duration ?? 60);
             if ($durationMinutes <= 0) {
                 $durationMinutes = 60;
             }
@@ -294,20 +294,49 @@ class SpecialistDayOff extends Model
     }
 
     /**
-     * Helper to safely parse time string to Carbon on a specific date.
+     * Helper to safely parse time string (including decimal hours like "15" or "19.5") to Carbon on a specific date.
      */
-    public static function parseTimeToCarbon(string $date, ?string $timeStr): ?Carbon
+    public static function parseTimeToCarbon(string $date, $timeStr): ?Carbon
     {
-        if (empty($timeStr)) {
+        if ($timeStr === null || trim((string)$timeStr) === '') {
             return null;
         }
 
-        $timeStr = trim($timeStr);
+        $timeStr = trim((string)$timeStr);
 
         try {
+            if (is_numeric($timeStr)) {
+                $floatVal = (float)$timeStr;
+                $hrs = (int)floor($floatVal);
+                $mins = (int)round(($floatVal - $hrs) * 60);
+                if ($mins >= 60) {
+                    $hrs += 1;
+                    $mins -= 60;
+                }
+                return Carbon::parse($date)->startOfDay()->addHours($hrs)->addMinutes($mins);
+            }
+
+            if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $timeStr, $m) && (int)$m[1] >= 24) {
+                return Carbon::parse($date)->startOfDay()->addHours((int)$m[1])->addMinutes((int)$m[2]);
+            }
+
             return Carbon::parse("{$date} {$timeStr}");
         } catch (\Exception $e) {
             return null;
         }
+    }
+
+    /**
+     * Format conflicting visits list for day-off validation notifications.
+     */
+    public static function formatConflictsList($conflicts): string
+    {
+        return $conflicts->map(function ($visit) {
+            $clientName = $visit->request?->name ?: ($visit->client?->name ?: 'عميل');
+            $visitDate = $visit->date ?: '';
+            $parsed = $visitDate ? self::parseTimeToCarbon(Carbon::parse($visitDate)->format('Y-m-d'), $visit->hour) : null;
+            $time = $parsed ? $parsed->format('h:i A') : ($visit->hour ?: 'غير محدد');
+            return "• زيارة العميل [{$clientName}] بتاريخ ({$visitDate}) الساعة ({$time})";
+        })->implode("\n");
     }
 }

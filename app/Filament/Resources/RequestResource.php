@@ -696,6 +696,8 @@ class RequestResource extends Resource
                     'status',
                     'is_urgent',
                     'booking_type',
+                    'service_type',
+                    'numbness',
                     'total_price',
                     'total_duration',
                     'user_agreement',
@@ -921,51 +923,40 @@ class RequestResource extends Resource
                                     ])->columnSpan(1),
 
                                 Forms\Components\Repeater::make('sessions')
-                                    ->label('جلسات الزيارة والمختصين (Sessions & Specialists) *')
+                                    ->label('جلسات الزيارة والمختصين (Sessions & Specialists)')
                                     ->schema([
                                         Forms\Components\Select::make('type')
                                             ->label('نوع الخدمة')
-                                            ->options([
-                                                'موعد مع مختص' => 'موعد مع مختص (Specialist Consultation)',
-                                                'مساج' => 'مساج (Massage)',
-                                                'مساج علاجي' => 'مساج علاجي (Therapeutic Massage)',
-                                                'تقويم' => 'تقويم (Cracking)',
-                                                'كيروبراكتيك علاجي' => 'كيروبراكتيك علاجي (Therapeutic Chiropractic)',
-                                                'حجامة' => 'حجامة (Hijama)',
-                                                'تأهيل' => 'تأهيل حركي (Rehabilitation)',
-                                            ])
+                                            ->options(fn ($state) => \App\Filament\Resources\VisitResource::getSessionTypeOptions($state))
+                                            ->searchable()
                                             ->required(),
                                         Forms\Components\Select::make('employee_id')
                                             ->label('المختص المعالج')
                                             ->reactive()
-                                            ->options(function (callable $get) {
-                                                $date = $get('../../visit_date');
-                                                $hour = $get('../../visit_hour');
-                                                $dayOfWeek = $date ? strtolower(\Carbon\Carbon::parse($date)->format('l')) : null;
-
-                                                return \App\Models\Employee::all()->mapWithKeys(function ($employee) use ($date, $hour, $dayOfWeek) {
-                                                    $label = $employee->name;
-
-                                                    // Check if specialist is on leave / day off
-                                                    $dayOff = \App\Models\SpecialistDayOff::getSpecialistDayOff($employee->id, $date, $hour);
-                                                    if ($dayOff) {
-                                                        $timeInfo = $dayOff->is_full_day ? 'إجازة طوال اليوم' : ('إجازة من ' . ($dayOff->start_time ? date('h:i A', strtotime($dayOff->start_time)) : '') . ' إلى ' . ($dayOff->end_time ? date('h:i A', strtotime($dayOff->end_time)) : ''));
-                                                        $label = "🚫 " . $label . " ({$timeInfo})";
-                                                    } elseif ($dayOfWeek && in_array($dayOfWeek, $employee->work_days ?? [])) {
-                                                        $label = "✅ " . $label;
-                                                    }
-                                                    return [$employee->id => $label];
-                                                })->toArray();
-                                            })
+                                            ->required()
+                                            ->placeholder('اختر المختص')
+                                            ->options(fn (callable $get) => \App\Filament\Resources\VisitResource::getEmployeeAvailabilityOptions($get('../../visit_date'), $get('../../visit_hour')))
                                             ->disableOptionWhen(function (string $value, callable $get) {
                                                 $date = $get('../../visit_date');
                                                 $hour = $get('../../visit_hour');
                                                 if (!$date) return false;
                                                 return (bool)\App\Models\SpecialistDayOff::getSpecialistDayOff($value, $date, $hour);
-                                            })
-                                            ->required(),
+                                            }),
+                                        Forms\Components\Select::make('supervisor_id')
+                                            ->label('المشرف (اختياري)')
+                                            ->searchable()
+                                            ->nullable()
+                                            ->placeholder('بدون مشرف')
+                                            ->options(fn (callable $get) => \App\Filament\Resources\VisitResource::getEmployeeAvailabilityOptions($get('../../visit_date'), $get('../../visit_hour'))),
+                                        Forms\Components\TextInput::make('price')
+                                            ->label('السعر')
+                                            ->numeric()
+                                            ->step('0.01')
+                                            ->readOnly()
+                                            ->dehydrated(true)
+                                            ->prefix('EGP'),
                                     ])
-                                    ->columns(3)
+                                    ->columns(4)
                                     ->columnSpan(2),
 
                                 Forms\Components\Section::make('الحسابات والمالية')
@@ -1120,6 +1111,7 @@ class RequestResource extends Resource
                             ])
                     ])
                     ->fillForm(function (Request $record): array {
+                        $record = $record->fresh() ?? $record;
                         $client = \App\Models\Client::where('phone', $record->phone)->first();
                         $discountPercentage = 0;
                         if ($client) {
@@ -1154,6 +1146,7 @@ class RequestResource extends Resource
 
                         $defaultSessions = [];
                         foreach ($services as $service) {
+                            $service = trim($service);
                             $serviceKey = match ($service) {
                                 'موعد مع مختص' => 'consultation',
                                 'مساج', 'مساج علاجي' => 'massage',
@@ -1162,12 +1155,19 @@ class RequestResource extends Resource
                                 'تأهيل' => 'rehab',
                                 default => 'massage',
                             };
+                            $normalizedType = match ($service) {
+                                'مساج علاجي', 'مساج' => 'مساج',
+                                'تقويم', 'كيروبراكتيك علاجي', 'كيروبراكتيك' => 'كيروبراكتيك',
+                                'حجامة' => 'حجامة',
+                                default => $service,
+                            };
                             $serviceBase = $basePrices[$serviceKey] ?? 0;
                             $sessionPrice = $sumBase > 0 ? ($serviceBase / $sumBase) * $finalPrice : $finalPrice / count($services);
 
                             $defaultSessions[] = [
-                                'type' => $service,
+                                'type' => $normalizedType,
                                 'employee_id' => null,
+                                'supervisor_id' => null,
                                 'price' => round($sessionPrice, 2),
                             ];
                         }
@@ -1192,6 +1192,7 @@ class RequestResource extends Resource
                         ];
                     })
                     ->action(function (Request $record, array $data): void {
+                        $record = $record->fresh() ?? $record;
                         // Validate specialist days off
                         $sessionsData = $data['sessions'] ?? [];
                         foreach ($sessionsData as $sessionItem) {
@@ -1276,20 +1277,18 @@ class RequestResource extends Resource
                                 };
                                 $sessionPrice = $basePrices[$serviceKey] ?? 0;
 
-                                $sessionType = match ($service) {
+                                $sessionType = match (trim($service)) {
                                     'موعد مع مختص' => 'موعد مع مختص',
-                                    'مساج' => ($record->booking_type === 'علاجية' ? 'مساج علاجي' : 'مساج وقائي (جزئي)'),
-                                    'مساج علاجي' => 'مساج علاجي',
-                                    'تقويم' => ($record->booking_type === 'علاجية' ? 'كيروبراكتيك علاجي' : 'كيروبراكتيك وقائي'),
-                                    'كيروبراكتيك علاجي' => 'كيروبراكتيك علاجي',
-                                    'حجامة' => '(كاس)حجامة تشريطية',
-                                    'تأهيل' => 'تأهيل حركي',
-                                    default => $service,
+                                    'مساج', 'مساج علاجي' => 'مساج',
+                                    'تقويم', 'كيروبراكتيك علاجي', 'كيروبراكتيك' => 'كيروبراكتيك',
+                                    'حجامة' => 'حجامة',
+                                    default => trim($service),
                                 };
 
                                 \App\Models\Session::create([
                                     'visit_id' => $visit->id,
                                     'employee_id' => null,
+                                    'supervisor_id' => null,
                                     'type' => $sessionType,
                                     'price' => round($sessionPrice, 2),
                                     'time_or_num' => 1,
@@ -1298,19 +1297,17 @@ class RequestResource extends Resource
                             }
                         } else {
                             foreach ($sessionsData as $sessionItem) {
-                                $sessionType = match ($sessionItem['type']) {
-                                    'مساج' => ($record->booking_type === 'علاجية' ? 'مساج علاجي' : 'مساج وقائي (جزئي)'),
-                                    'مساج علاجي' => 'مساج علاجي',
-                                    'تقويم' => ($record->booking_type === 'علاجية' ? 'كيروبراكتيك علاجي' : 'كيروبراكتيك وقائي'),
-                                    'كيروبراكتيك علاجي' => 'كيروبراكتيك علاجي',
-                                    'حجامة' => '(كاس)حجامة تشريطية',
-                                    'تأهيل' => 'تأهيل حركي',
+                                $sessionType = match (trim($sessionItem['type'] ?? '')) {
+                                    'مساج', 'مساج علاجي' => 'مساج',
+                                    'تقويم', 'كيروبراكتيك علاجي', 'كيروبراكتيك' => 'كيروبراكتيك',
+                                    'حجامة' => 'حجامة',
                                     default => $sessionItem['type'],
                                 };
 
                                 \App\Models\Session::create([
                                     'visit_id' => $visit->id,
-                                    'employee_id' => $sessionItem['employee_id'],
+                                    'employee_id' => $sessionItem['employee_id'] ?? null,
+                                    'supervisor_id' => $sessionItem['supervisor_id'] ?? null,
                                     'type' => $sessionType,
                                     'price' => $sessionItem['price'] ?? 0,
                                     'time_or_num' => 1,

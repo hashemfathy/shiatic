@@ -19,176 +19,63 @@ class SessionsRelationManager extends RelationManager
         return $form
             ->schema([
                     Forms\Components\Select::make('type')
-                        ->options([
-                                "موعد مع مختص" => "موعد مع مختص",
-                                "مساج علاجي" => "مساج علاجي",
-                                "تأهيل حركي" => "تأهيل حركي",
-                                "تأهيل" => "تأهيل",
-                                "كيروبراكتيك علاجي" => "كيروبراكتيك علاجي",
-                                "كيروبراكتيك وقائي" => "كيروبراكتيك وقائي",
-                                "كيروبراكتيك علاجي مكثف" => "كيروبراكتيك علاجي مكثف",
-                                "كيروبراكتيك تقويمي" => "كيروبراكتيك تقويمي",
-                                "كيروبراكتيك تقويمي مكثف" => "كيروبراكتيك تقويمي مكثف",
-                                "(15 min)شيروث" => "(15 min)شيروث",
-                                "(30 min)تصريف ليمفاوي" => "(30 min)تصريف ليمفاوي",
-                                "ستيل ستون" => "ستيل ستون",
-                                "(15 min)تمارين تقوية" => "(15 min)تمارين تقوية",
-                                "(15 min)توك سين" => "(15 min)توك سين",
-                                "(1)ابرة تنشيطية" => "(1)ابرة تنشيطية",
-                                "(1)ابرة جافة" => "(1)ابرة جافة",
-                                "(كاس)حجامة تشريطية" => "(كاس)حجامة تشريطية",
-                                "حجامة سليكونية" => "حجامة سليكونية",
-                                "حجامة نارية" => "حجامة نارية",
-                                "حجامة خشبية" => "حجامة خشبية",
-                                "حجامة باكيدج اقتصادي ٦ كاسات" => "حجامة باكيدج اقتصادي ٦ كاسات",
-                                "حجامة باكيدج متوسط ١٠ كاسات" => "حجامة باكيدج متوسط ١٠ كاسات",
-                                "حجامة باكيدج مكثف ٢٠ كاس" => "حجامة باكيدج مكثف ٢٠ كاس",
-                                "(30 min)تنشيط عضلي" => "(30 min)تنشيط عضلي",
-                                "مساج وقائي (جزئي)" => "مساج وقائي (جزئي)",
-                                "مساج علاجي (جزئي)" => "مساج علاجي (جزئي)",
-                                "مساج علاجي مكثف (جزئي)" => "مساج علاجي مكثف (جزئي)",
-                                "مساج تقويمي (جزئي)" => "مساج تقويمي (جزئي)",
-                                "مساج تقويمي مكثف (جزئي)" => "مساج تقويمي مكثف (جزئي)",
-                                "مساج جسم كامل وقائي اقتصادي" => "مساج جسم كامل وقائي اقتصادي",
-                                "مساج جسم كامل علاجي" => "مساج جسم كامل علاجي",
-                                "مساج جسم كامل علاجي مكثف" => "مساج جسم كامل علاجي مكثف",
-                                "فحص رياضي" => "فحص رياضي",
-                                "كيروبراكتيك وقائي + مساج وقائي + ٦ كاسات حجامه" => "كيروبراكتيك وقائي + مساج وقائي + ٦ كاسات حجامه",
-                                "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه",
-                                "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + ٢٠ كاس حجامه" => "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + ٢٠ كاس حجامه",
-                                "كيروبراكتيك وقائي + مساج وقائي كامل الجسم + ٦ حجامه فئه اقتصاديه" => "كيروبراكتيك وقائي + مساج وقائي كامل الجسم + ٦ حجامه فئه اقتصاديه",
-                                "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه",
-                                "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + حجامه ٢٠ كاس حجامه" => "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + حجامه ٢٠ كاس حجامه",     
-                        ])
+                        ->label('نوع الخدمة')
+                        ->options(fn ($state) => \App\Filament\Resources\VisitResource::getSessionTypeOptions($state))
+                        ->searchable()
                         ->required()
                         ->reactive()
-                        ->afterStateUpdated(function ($state, callable $set, callable $get) {
-                                $type = $get('type');
-                                $timeOrNum = $get('time_or_num') ?? 1;
-
-                                $prices = [
-                                    "مساج علاجي" => 200,
-                                    "تأهيل حركي" => 120,
-                                    "تأهيل" => 120,
-                                    "كيروبراكتيك علاجي" => 200,
-                                    "كيروبراكتيك وقائي" => 150,
-                                    "كيروبراكتيك علاجي مكثف" => 350,
-                                    "كيروبراكتيك تقويمي" => 400,
-                                    "كيروبراكتيك تقويمي مكثف" => 800,
-                                    "(15 min)شيروث" => 70,
-                                    "(30 min)تصريف ليمفاوي" => 160,
-                                    "ستيل ستون" => 55,
-                                    "(15 min)تمارين تقوية" => 40,
-                                    "(15 min)توك سين" => 55,
-                                    "(1)ابرة تنشيطية" => 150,
-                                    "(1)ابرة جافة" => 100,
-                                    "(كاس)حجامة تشريطية" => 50,
-                                    "حجامة سليكونية" => 20,
-                                    "حجامة نارية" => 20,
-                                    "حجامة خشبية" => 20,
-                                    "حجامة باكيدج اقتصادي ٦ كاسات" => 250,
-                                    "حجامة باكيدج متوسط ١٠ كاسات" => 350,
-                                    "حجامة باكيدج مكثف ٢٠ كاس" => 600,
-                                    "(30 min)تنشيط عضلي" => 150,
-                                    "مساج وقائي (جزئي)" => 80,
-                                    "مساج علاجي (جزئي)" => 160,
-                                    "مساج علاجي مكثف (جزئي)" => 200,
-                                    "مساج تقويمي (جزئي)" => 300,
-                                    "مساج تقويمي مكثف (جزئي)" => 500,
-                                    "مساج جسم كامل وقائي اقتصادي" => 400,
-                                    "مساج جسم كامل علاجي" => 600,
-                                    "مساج جسم كامل علاجي مكثف" => 800,
-                                    "فحص رياضي" => 100,
-                                    "كيروبراكتيك وقائي + مساج وقائي + ٦ كاسات حجامه" => 350,
-                                    "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => 550,
-                                    "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + ٢٠ كاس حجامه" => 950,
-                                    "كيروبراكتيك وقائي + مساج وقائي كامل الجسم + ٦ حجامه فئه اقتصاديه" => 600,
-                                    "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => 950,
-                                    "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + حجامه ٢٠ كاس حجامه" => 1350,
-                                ];
-
-                                $price = (int)($prices[$type] ?? 0) * (int)$timeOrNum;
-                                $set('price', $price);
-
-                                // Update total visit price
-                                $sessions = $get('../../Sessions') ?? [];
-                                $discount = (float) ($get('../../discount_percentage') ?? 0);
-
-                                $total = collect($sessions)->sum('price');
-                                $discountedTotal = $total - ($total * ($discount / 100));
-
-                                $set('../../price', round($discountedTotal, 2));
-                            }),
+                        ->afterStateUpdated(function ($state, callable $set, callable $get, $livewire, ?\Illuminate\Database\Eloquent\Model $record) {
+                            $type = $get('type');
+                            $qty = (float) ($get('time_or_num') ?: 1);
+                            if (\App\Filament\Resources\VisitResource::isUnitService($type)) {
+                                if ($qty <= 0) {
+                                    $qty = 1;
+                                }
+                                $set('time_or_num', $qty);
+                                $price = \App\Filament\Resources\VisitResource::calculateUnitServicePrice($type, $qty);
+                            } else {
+                                $visit = $record?->visit ?? $livewire->getOwnerRecord();
+                                $price = \App\Filament\Resources\VisitResource::calculateSessionPrice($get, $type, $qty, $visit);
+                            }
+                            $set('price', $price);
+                        }),
                     Forms\Components\TextInput::make('time_or_num')
-                        ->required()
+                        ->label(fn (callable $get) => \App\Filament\Resources\VisitResource::getUnitQuantityLabel($get('type')))
                         ->numeric()
-                        ->step(1)
                         ->minValue(1)
-                        ->reactive()
+                        ->default(1)
+                        ->visible(fn (callable $get) => \App\Filament\Resources\VisitResource::isUnitService($get('type')))
+                        ->required(fn (callable $get) => \App\Filament\Resources\VisitResource::isUnitService($get('type')))
+                        ->dehydrated(true)
+                        ->live(debounce: 300)
                         ->afterStateUpdated(function ($state, callable $set, callable $get) {
-                                $type = $get('type');
-                                $timeOrNum = $get('time_or_num') ?? 1;
-
-                                $prices = [
-                                    "كيروبراكتيك علاجي" => 200,
-                                    "كيروبراكتيك وقائي" => 150,
-                                    "كيروبراكتيك علاجي مكثف" => 350,
-                                    "كيروبراكتيك تقويمي" => 400,
-                                    "كيروبراكتيك تقويمي مكثف" => 800,
-                                    "(15 min)شيروث" => 70,
-                                    "(30 min)تصريف ليمفاوي" => 160,
-                                    "ستيل ستون" => 55,
-                                    "(15 min)تمارين تقوية" => 40,
-                                    "(15 min)توك سين" => 55,
-                                    "(1)ابرة تنشيطية" => 150,
-                                    "(1)ابرة جافة" => 100,
-                                    "(كاس)حجامة تشريطية" => 50,
-                                    "حجامة سليكونية" => 20,
-                                    "حجامة نارية" => 20,
-                                    "حجامة خشبية" => 20,
-                                    "حجامة باكيدج اقتصادي ٦ كاسات" => 250,
-                                    "حجامة باكيدج متوسط ١٠ كاسات" => 350,
-                                    "حجامة باكيدج مكثف ٢٠ كاس" => 600,
-                                    "(30 min)تنشيط عضلي" => 150,
-                                    "مساج وقائي (جزئي)" => 80,
-                                    "مساج علاجي (جزئي)" => 160,
-                                    "مساج علاجي مكثف (جزئي)" => 200,
-                                    "مساج تقويمي (جزئي)" => 300,
-                                    "مساج تقويمي مكثف (جزئي)" => 500,
-                                    "مساج جسم كامل وقائي اقتصادي" => 400,
-                                    "مساج جسم كامل علاجي" => 600,
-                                    "مساج جسم كامل علاجي مكثف" => 800,
-                                    "فحص رياضي" => 100,
-                                    "كيروبراكتيك وقائي + مساج وقائي + ٦ كاسات حجامه" => 350,
-                                    "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => 550,
-                                    "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + ٢٠ كاس حجامه" => 950,
-                                    "كيروبراكتيك وقائي + مساج وقائي كامل الجسم + ٦ حجامه فئه اقتصاديه" => 600,
-                                    "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => 950,
-                                    "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + حجامه ٢٠ كاس حجامه" => 1350,
-                                ];
-
-                                $price = (int)($prices[$type] ?? 0) * (int)$timeOrNum;
-                                $set('price', $price);
-
-                                // Update total visit price
-                                $sessions = $get('../../Sessions') ?? [];
-                                $discount = (float) ($get('../../discount_percentage') ?? 0);
-
-                                $total = collect($sessions)->sum('price');
-                                $discountedTotal = $total - ($total * ($discount / 100));
-
-                                $set('../../price', round($discountedTotal, 2));
-                            }),
+                            $type = $get('type');
+                            if (\App\Filament\Resources\VisitResource::isUnitService($type)) {
+                                $qty = (float) ($state ?: 0);
+                                $set('price', \App\Filament\Resources\VisitResource::calculateUnitServicePrice($type, $qty));
+                            }
+                        }),
                     Forms\Components\TextInput::make('price')
+                        ->label('السعر')
                         ->readOnly()
                         ->numeric()
+                        ->step('0.01')
+                        ->hint(fn () => \App\Filament\Resources\VisitResource::getPriceUpdatingHint())
+                        ->dehydrated(true)
                         ->prefix('EGP'),
                     Forms\Components\TextInput::make('improvement_percentage')
                         ->numeric()
                         ->prefix('%'),
                     Forms\Components\Select::make('employee_id')
+                        ->label('المختص المعالج')
                         ->relationship('employee', 'name')
                         ->required(),
+                    Forms\Components\Select::make('supervisor_id')
+                        ->label('المشرف (اختياري)')
+                        ->relationship('supervisor', 'name')
+                        ->searchable()
+                        ->nullable()
+                        ->placeholder('بدون مشرف'),
                 ]);
     }
 
@@ -205,6 +92,11 @@ class SessionsRelationManager extends RelationManager
                 //     ->money("EGP")
                 //     ->sortable(),
                 Tables\Columns\TextColumn::make('employee.name')
+                    ->label('المختص')
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('supervisor.name')
+                    ->label('المشرف')
+                    ->placeholder('-')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->dateTime()

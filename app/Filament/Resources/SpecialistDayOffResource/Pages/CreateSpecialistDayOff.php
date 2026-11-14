@@ -57,12 +57,7 @@ class CreateSpecialistDayOff extends CreateRecord
         );
 
         if ($conflicts->isNotEmpty()) {
-            $conflictList = $conflicts->map(function ($visit) {
-                $clientName = $visit->client?->name ?: 'عميل';
-                $visitDate = $visit->date ?: '';
-                $time = $visit->hour ?: 'غير محدد';
-                return "• زيارة العميل [{$clientName}] بتاريخ ({$visitDate}) الساعة ({$time})";
-            })->implode("\n");
+            $conflictList = SpecialistDayOff::formatConflictsList($conflicts);
 
             Notification::make()
                 ->title('لا يمكن تحديد إجازة في هذا الوقت!')

@@ -49,9 +49,18 @@ class ClientResource extends Resource
         return $form
             ->schema([
                 Forms\Components\TextInput::make('code')
+                    ->label('الكود')
                     ->required()
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(2147483647)
                     ->unique(ignoreRecord: true)
-                    ->numeric(),
+                    ->validationMessages([
+                        'integer' => 'يجب أن يكون الكود رقماً صحيحاً.',
+                        'min' => 'يجب أن لا يقل الكود عن 1.',
+                        'max' => 'رقم الكود كبير جداً، الحد الأقصى المسموح به هو 2147483647.',
+                        'unique' => 'هذا الكود مستخدم بالفعل لعميل آخر.',
+                    ]),
                 Forms\Components\TextInput::make('name')
                     ->required()
                     ->maxLength(255),
@@ -214,9 +223,27 @@ class ClientResource extends Resource
                     ->icon('heroicon-o-plus')
                     ->color('success')
                     ->form([
-                        Forms\Components\TextInput::make('complaint')
+                        Forms\Components\Select::make('type')
+                            ->label('نوع الزيارة')
+                            ->options([
+                                'وقائية' => 'وقائية',
+                                'علاجية' => 'علاجية',
+                                'موعد مع مختص' => 'موعد مع مختص',
+                                'حجز غرفة' => 'حجز غرفة',
+                            ])
+                            ->default('وقائية')
+                            ->reactive()
+                            ->afterStateUpdated(function ($state, callable $set, callable $get) {
+                                if ($state === 'علاجية') {
+                                    \App\Filament\Resources\VisitResource::updateTherapeuticVisitTotals($set, $get);
+                                } else {
+                                    \App\Filament\Resources\VisitResource::updateSessionRepeaterPrices($set, $get);
+                                }
+                            }),
+                        Forms\Components\Textarea::make('complaint')
+                            ->label('الشكوى / تفاصيل الخدمة')
                             ->required()
-                            ->maxLength(255)
+                            ->rows(2)
                             ->columnSpan('full'),
                         Forms\Components\DatePicker::make('date')
                             ->required()
@@ -252,206 +279,96 @@ class ClientResource extends Resource
                             ->searchable(),
                         Forms\Components\TextInput::make('notes')
                             ->columnSpan('full'),
+                        ...\App\Filament\Resources\VisitResource::getBodyMapFormSections(),
                         Forms\Components\Repeater::make('Sessions')
+                            ->reactive()
+                            ->afterStateUpdated(fn (callable $set, callable $get) => \App\Filament\Resources\VisitResource::updateVisitTotals($set, $get))
                             ->schema([
                                 Forms\Components\Select::make('type')
-                                    ->options([
-                                        "مساج علاجي" => "مساج علاجي",
-                                        "تأهيل حركي" => "تأهيل حركي",
-                                        "تأهيل" => "تأهيل",
-                                        "كيروبراكتيك علاجي" => "كيروبراكتيك علاجي",
-                                        "كيروبراكتيك وقائي" => "كيروبراكتيك وقائي",
-                                        "كيروبراكتيك علاجي مكثف" => "كيروبراكتيك علاجي مكثف",
-                                        "كيروبراكتيك تقويمي" => "كيروبراكتيك تقويمي",
-                                        "كيروبراكتيك تقويمي مكثف" => "كيروبراكتيك تقويمي مكثف",
-                                        "(15 min)شيروث" => "(15 min)شيروث",
-                                        "(30 min)تصريف ليمفاوي" => "(30 min)تصريف ليمفاوي",
-                                        "ستيل ستون" => "ستيل ستون",
-                                        "(15 min)تمارين تقوية" => "(15 min)تمارين تقوية",
-                                        "(15 min)توك سين" => "(15 min)توك سين",
-                                        "(1)ابرة تنشيطية" => "(1)ابرة تنشيطية",
-                                        "(1)ابرة جافة" => "(1)ابرة جافة",
-                                        "(كاس)حجامة تشريطية" => "(كاس)حجامة تشريطية",
-                                        "حجامة سليكونية" => "حجامة سليكونية",
-                                        "حجامة نارية" => "حجامة نارية",
-                                        "حجامة خشبية" => "حجامة خشبية",
-                                        "حجامة باكيدج اقتصادي ٦ كاسات" => "حجامة باكيدج اقتصادي ٦ كاسات",
-                                        "حجامة باكيدج متوسط ١٠ كاسات" => "حجامة باكيدج متوسط ١٠ كاسات",
-                                        "حجامة باكيدج مكثف ٢٠ كاس" => "حجامة باكيدج مكثف ٢٠ كاس",
-                                        "(30 min)تنشيط عضلي" => "(30 min)تنشيط عضلي",
-                                        "مساج وقائي (جزئي)" => "مساج وقائي (جزئي)",
-                                        "مساج علاجي (جزئي)" => "مساج علاجي (جزئي)",
-                                        "مساج علاجي مكثف (جزئي)" => "مساج علاجي مكثف (جزئي)",
-                                        "مساج تقويمي (جزئي)" => "مساج تقويمي (جزئي)",
-                                        "مساج تقويمي مكثف (جزئي)" => "مساج تقويمي مكثف (جزئي)",
-                                        "مساج جسم كامل وقائي اقتصادي" => "مساج جسم كامل وقائي اقتصادي",
-                                        "مساج جسم كامل علاجي" => "مساج جسم كامل علاجي",
-                                        "مساج جسم كامل علاجي مكثف" => "مساج جسم كامل علاجي مكثف",
-                                        "فحص رياضي" => "فحص رياضي",
-                                        "كيروبراكتيك وقائي + مساج وقائي + ٦ كاسات حجامه" => "كيروبراكتيك وقائي + مساج وقائي + ٦ كاسات حجامه",
-                                        "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه",
-                                        "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + ٢٠ كاس حجامه" => "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + ٢٠ كاس حجامه",
-                                        "كيروبراكتيك وقائي + مساج وقائي كامل الجسم + ٦ حجامه فئه اقتصاديه" => "كيروبراكتيك وقائي + مساج وقائي كامل الجسم + ٦ حجامه فئه اقتصاديه",
-                                        "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه",
-                                        "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + حجامه ٢٠ كاس حجامه" => "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + حجامه ٢٠ كاس حجامه",
-                                    ])
+                                    ->label('نوع الخدمة')
+                                    ->options(fn ($state) => \App\Filament\Resources\VisitResource::getSessionTypeOptions($state))
+                                    ->searchable()
                                     ->required()
                                     ->reactive()
                                     ->afterStateUpdated(function ($state, callable $set, callable $get) {
                                         $type = $get('type');
-                                        $timeOrNum = $get('time_or_num') ?? 1;
-
-                                        $prices = [
-                                            "كيروبراكتيك علاجي" => 200,
-                                            "كيروبراكتيك وقائي" => 150,
-                                            "كيروبراكتيك علاجي مكثف" => 350,
-                                            "كيروبراكتيك تقويمي" => 400,
-                                            "كيروبراكتيك تقويمي مكثف" => 800,
-                                            "(15 min)شيروث" => 70,
-                                            "(30 min)تصريف ليمفاوي" => 160,
-                                            "ستيل ستون" => 55,
-                                            "(15 min)تمارين تقوية" => 40,
-                                            "(15 min)توك سين" => 55,
-                                            "(1)ابرة تنشيطية" => 150,
-                                            "(1)ابرة جافة" => 100,
-                                            "(كاس)حجامة تشريطية" => 50,
-                                            "حجامة سليكونية" => 20,
-                                            "حجامة نارية" => 20,
-                                            "حجامة خشبية" => 20,
-                                            "حجامة باكيدج اقتصادي ٦ كاسات" => 250,
-                                            "حجامة باكيدج متوسط ١٠ كاسات" => 350,
-                                            "حجامة باكيدج مكثف ٢٠ كاس" => 600,
-                                            "(30 min)تنشيط عضلي" => 150,
-                                            "مساج وقائي (جزئي)" => 80,
-                                            "مساج علاجي (جزئي)" => 160,
-                                            "مساج علاجي مكثف (جزئي)" => 200,
-                                            "مساج تقويمي (جزئي)" => 300,
-                                            "مساج تقويمي مكثف (جزئي)" => 500,
-                                            "مساج جسم كامل وقائي اقتصادي" => 400,
-                                            "مساج جسم كامل علاجي" => 600,
-                                            "مساج جسم كامل علاجي مكثف" => 800,
-                                            "فحص رياضي" => 100,
-                                            "كيروبراكتيك وقائي + مساج وقائي + ٦ كاسات حجامه" => 350,
-                                            "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => 550,
-                                            "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + ٢٠ كاس حجامه" => 950,
-                                            "كيروبراكتيك وقائي + مساج وقائي كامل الجسم + ٦ حجامه فئه اقتصاديه" => 600,
-                                            "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => 950,
-                                            "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + حجامه ٢٠ كاس حجامه" => 1350,
-                                        ];
-
-                                        $price = (int)($prices[$type] ?? 0) * (int)$timeOrNum;
+                                        $qty = (float) ($get('time_or_num') ?: 1);
+                                        if (\App\Filament\Resources\VisitResource::isUnitService($type)) {
+                                            if ($qty <= 0) {
+                                                $qty = 1;
+                                            }
+                                            $set('time_or_num', $qty);
+                                            $price = \App\Filament\Resources\VisitResource::calculateUnitServicePrice($type, $qty);
+                                        } else {
+                                            $price = \App\Filament\Resources\VisitResource::calculateSessionPrice($get, $type, $qty);
+                                        }
                                         $set('price', $price);
-
-                                        // Update total visit price
-                                        $sessions = $get('../../Sessions') ?? [];
-                                        $discount = (float) ($get('../../discount_percentage') ?? 0);
-
-                                        $total = collect($sessions)->sum('price');
-                                        $discountedTotal = $total - ($total * ($discount / 100));
-
-                                        $set('../../price', round($discountedTotal, 2));
+                                        \App\Filament\Resources\VisitResource::updateVisitTotals($set, $get);
                                     }),
                                 Forms\Components\TextInput::make('time_or_num')
-                                    ->required()
+                                    ->label(fn (callable $get) => \App\Filament\Resources\VisitResource::getUnitQuantityLabel($get('type')))
                                     ->numeric()
                                     ->default(1)
-                                    ->step(1)
                                     ->minValue(1)
-                                    ->reactive()
+                                    ->visible(fn (callable $get) => \App\Filament\Resources\VisitResource::isUnitService($get('type')))
+                                    ->required(fn (callable $get) => \App\Filament\Resources\VisitResource::isUnitService($get('type')))
+                                    ->dehydrated(true)
+                                    ->live(debounce: 300)
                                     ->afterStateUpdated(function ($state, callable $set, callable $get) {
                                         $type = $get('type');
-                                        $timeOrNum = $get('time_or_num') ?? 1;
-
-                                        $prices = [
-                                            "كيروبراكتيك علاجي" => 200,
-                                            "كيروبراكتيك وقائي" => 150,
-                                            "كيروبراكتيك علاجي مكثف" => 350,
-                                            "كيروبراكتيك تقويمي" => 400,
-                                            "كيروبراكتيك تقويمي مكثف" => 800,
-                                            "(15 min)شيروث" => 70,
-                                            "(30 min)تصريف ليمفاوي" => 160,
-                                            "ستيل ستون" => 55,
-                                            "(15 min)تمارين تقوية" => 40,
-                                            "(15 min)توك سين" => 55,
-                                            "(1)ابرة تنشيطية" => 150,
-                                            "(1)ابرة جافة" => 100,
-                                            "(كاس)حجامة تشريطية" => 50,
-                                            "حجامة سليكونية" => 20,
-                                            "حجامة نارية" => 20,
-                                            "حجامة خشبية" => 20,
-                                            "حجامة باكيدج اقتصادي ٦ كاسات" => 250,
-                                            "حجامة باكيدج متوسط ١٠ كاسات" => 350,
-                                            "حجامة باكيدج مكثف ٢٠ كاس" => 600,
-                                            "(30 min)تنشيط عضلي" => 150,
-                                            "مساج وقائي (جزئي)" => 80,
-                                            "مساج علاجي (جزئي)" => 160,
-                                            "مساج علاجي مكثف (جزئي)" => 200,
-                                            "مساج تقويمي (جزئي)" => 300,
-                                            "مساج تقويمي مكثف (جزئي)" => 500,
-                                            "مساج جسم كامل وقائي اقتصادي" => 400,
-                                            "مساج جسم كامل علاجي" => 600,
-                                            "مساج جسم كامل علاجي مكثف" => 800,
-                                            "فحص رياضي" => 100,
-                                            "كيروبراكتيك وقائي + مساج وقائي + ٦ كاسات حجامه" => 350,
-                                            "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => 550,
-                                            "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + ٢٠ كاس حجامه" => 950,
-                                            "كيروبراكتيك وقائي + مساج وقائي كامل الجسم + ٦ حجامه فئه اقتصاديه" => 600,
-                                            "كيروبراكتيك علاجي + مساج علاجي + ١٠ كاسات حجامه" => 950,
-                                            "كيروبراكتيك علاجي مكثف + مساج علاجي مكثف + حجامه ٢٠ كاس حجامه" => 1350,
-                                        ];
-
-                                        $price = (int)($prices[$type] ?? 0) * (int)$timeOrNum;
-                                        $set('price', $price);
-
-                                        // Update total visit price
-                                        $sessions = $get('../../Sessions') ?? [];
-                                        $discount = (float) ($get('../../discount_percentage') ?? 0);
-
-                                        $total = collect($sessions)->sum('price');
-                                        $discountedTotal = $total - ($total * ($discount / 100));
-
-                                        $set('../../price', round($discountedTotal, 2));
+                                        if (\App\Filament\Resources\VisitResource::isUnitService($type)) {
+                                            $qty = (float) ($state ?: 0);
+                                            $set('price', \App\Filament\Resources\VisitResource::calculateUnitServicePrice($type, $qty));
+                                            \App\Filament\Resources\VisitResource::updateVisitTotals($set, $get);
+                                        }
                                     }),
                                 Forms\Components\TextInput::make('price')
+                                    ->label('السعر')
                                     ->readOnly()
                                     ->numeric()
+                                    ->step('0.01')
+                                    ->hint(fn () => \App\Filament\Resources\VisitResource::getPriceUpdatingHint())
+                                    ->dehydrated(true)
                                     ->prefix('EGP'),
                                 Forms\Components\TextInput::make('improvement_percentage')
                                     ->numeric()
                                     ->prefix('%'),
                                 Forms\Components\Select::make('employee_id')
-                                    ->label('Employee')
-                                    ->options(function (callable $get) {
-                                        $parentDate = $get('../../date');
-                                        $dayOfWeek = $parentDate ? strtolower(\Carbon\Carbon::parse($parentDate)->format('l')) : null;
-
-                                        return \App\Models\Employee::all()->mapWithKeys(function ($employee) use ($dayOfWeek) {
-                                            $label = $employee->name;
-                                            if ($dayOfWeek && in_array($dayOfWeek, $employee->work_days ?? [])) {
-                                                $label = "✅ " . $label;
-                                            }
-                                            return [$employee->id => $label];
-                                        })->toArray();
-                                    })
+                                    ->label('المختص المعالج')
+                                    ->options(fn (callable $get) => \App\Filament\Resources\VisitResource::getEmployeeAvailabilityOptions($get('../../date'), $get('../../hour')))
                                     ->required(),
+                                Forms\Components\Select::make('supervisor_id')
+                                    ->label('المشرف (اختياري)')
+                                    ->options(fn (callable $get) => \App\Filament\Resources\VisitResource::getEmployeeAvailabilityOptions($get('../../date'), $get('../../hour')))
+                                    ->searchable()
+                                    ->nullable()
+                                    ->placeholder('بدون مشرف'),
                                 Forms\Components\Textarea::make('notes'),
-                            ])->columns(3)->columnSpan('full'),
+                            ])->columns(['default' => 1, 'md' => 2, 'lg' => 5])->columnSpan('full'),
                         Forms\Components\TextInput::make('price')
                             ->readOnly()
                             ->numeric()
+                            ->step('0.01')
+                            ->hint(fn () => \App\Filament\Resources\VisitResource::getPriceUpdatingHint())
                             ->prefix('EGP')
                             ->default(0),
                         Forms\Components\TextInput::make('paid')
                             ->required()
                             ->numeric()
+                            ->live(debounce: 300)
+                            ->afterStateUpdated(fn (callable $set, callable $get) => \App\Filament\Resources\VisitResource::updateVisitTotals($set, $get))
                             ->prefix('EGP')
                             ->default(0),
                         Forms\Components\TextInput::make('due_to')
+                            ->readOnly()
                             ->numeric()
+                            ->step('0.01')
                             ->prefix('EGP')
                             ->default(0),
                         Forms\Components\TextInput::make('due_from')
+                            ->readOnly()
                             ->numeric()
+                            ->step('0.01')
                             ->prefix('EGP')
                             ->default(0),
                         Forms\Components\TextInput::make('discount_percentage')
@@ -464,23 +381,13 @@ class ClientResource extends Resource
                                 'C' => 10,
                                 'D' => 0,
                             ][$record->type] ?? 0)
-                            ->reactive()
-                            ->afterStateUpdated(function ($state, callable $set, callable $get) {
-                                $sessions = $get('Sessions') ?? [];
-                                $discount = (float) $state;
-
-                                // Sum all session prices
-                                $total = collect($sessions)->sum('price');
-
-                                // Apply discount
-                                $discountedTotal = $total - ($total * ($discount / 100));
-
-                                $set('price', round($discountedTotal, 2));
-                            }),
+                            ->live(debounce: 300)
+                            ->afterStateUpdated(fn (callable $set, callable $get) => \App\Filament\Resources\VisitResource::updateVisitTotals($set, $get)),
                     ])
                     ->action(function (Client $record, array $data): void {
                         $sessionsData = $data['Sessions'] ?? [];
                         unset($data['Sessions']);
+                        $data = \App\Filament\Resources\VisitResource::filterVisitFillableData($data);
 
                         $visit = $record->visits()->create($data);
 
