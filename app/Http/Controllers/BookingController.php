@@ -291,30 +291,30 @@ class BookingController extends Controller
             return redirect()->back()->withInput()->withErrors(['booking_limit' => "يجب أن لا يقل إجمالي سعر جلسات المجموعة عن {$formattedGroupMin} ج.م لتأكيد الحجز."]);
         }
 
-        // 2. Blocked Day Check (if not urgent)
-        if (!$isUrgent) {
-            $matchingBlockedDays = \App\Models\BlockedDay::getMatchingBlockedDays($bookingDate);
-            $isBlocked = false;
-            $startMin = $this->timeToMinutes($bookingTime);
-            $endMin = $startMin + $totalGroupDuration;
+        // 2. Blocked Day Check: Any booking on a blocked day/time automatically becomes an urgent booking
+        //    so that every separate booking on a vacation day pays the urgent fee (and for a group booking, applied once on the first attendee).
+        $matchingBlockedDays = \App\Models\BlockedDay::getMatchingBlockedDays($bookingDate);
+        $isBlocked = false;
+        $startMin = $this->timeToMinutes($bookingTime);
+        $endMin = $startMin + $totalGroupDuration;
 
-            foreach ($matchingBlockedDays as $bd) {
-                if (is_null($bd->start_time) && is_null($bd->end_time)) {
+        foreach ($matchingBlockedDays as $bd) {
+            if (is_null($bd->start_time) && is_null($bd->end_time)) {
+                $isBlocked = true;
+                break;
+            } else {
+                $bStart = $this->timeToMinutes($bd->start_time);
+                $bEnd = $this->timeToMinutes($bd->end_time);
+                if (max($startMin, $bStart) < min($endMin, $bEnd)) {
                     $isBlocked = true;
                     break;
-                } else {
-                    $bStart = $this->timeToMinutes($bd->start_time);
-                    $bEnd = $this->timeToMinutes($bd->end_time);
-                    if (max($startMin, $bStart) < min($endMin, $bEnd)) {
-                        $isBlocked = true;
-                        break;
-                    }
                 }
             }
+        }
 
-            if ($isBlocked) {
-                return redirect()->back()->withInput()->withErrors(['date' => 'عذراً، هذا الوقت/التاريخ غير متاح للحجز (إجازة مغلقة).']);
-            }
+        if ($isBlocked && !$isUrgent) {
+            $isUrgent = true;
+            $urgentFee = (int)\App\Models\Setting::get('urgent_booking_fee', 200);
         }
 
         // 3. Duplicate submission guard & Concurrent Capacity Check for the entire group
@@ -610,30 +610,29 @@ class BookingController extends Controller
             $urgentFee = (int)\App\Models\Setting::get('urgent_booking_fee', 200);
         }
 
-        // Blocked day check
-        if (!$isUrgent) {
-            $matchingBlockedDays = \App\Models\BlockedDay::getMatchingBlockedDays($bookingDate);
-            $isBlocked = false;
-            $startMin = $this->timeToMinutes($bookingTime);
-            $endMin = $startMin + $totalGroupDuration;
+        // Blocked day check: Any booking on a blocked day/time automatically becomes urgent and incurs the urgent fee
+        $matchingBlockedDays = \App\Models\BlockedDay::getMatchingBlockedDays($bookingDate);
+        $isBlocked = false;
+        $startMin = $this->timeToMinutes($bookingTime);
+        $endMin = $startMin + $totalGroupDuration;
 
-            foreach ($matchingBlockedDays as $bd) {
-                if (is_null($bd->start_time) && is_null($bd->end_time)) {
+        foreach ($matchingBlockedDays as $bd) {
+            if (is_null($bd->start_time) && is_null($bd->end_time)) {
+                $isBlocked = true;
+                break;
+            } else {
+                $bStart = $this->timeToMinutes($bd->start_time);
+                $bEnd = $this->timeToMinutes($bd->end_time);
+                if (max($startMin, $bStart) < min($endMin, $bEnd)) {
                     $isBlocked = true;
                     break;
-                } else {
-                    $bStart = $this->timeToMinutes($bd->start_time);
-                    $bEnd = $this->timeToMinutes($bd->end_time);
-                    if (max($startMin, $bStart) < min($endMin, $bEnd)) {
-                        $isBlocked = true;
-                        break;
-                    }
                 }
             }
+        }
 
-            if ($isBlocked) {
-                return redirect()->back()->withInput()->withErrors(['therapeutic_date' => 'عذراً، هذا الوقت/التاريخ غير متاح للحجز (إجازة مغلقة).']);
-            }
+        if ($isBlocked && !$isUrgent) {
+            $isUrgent = true;
+            $urgentFee = (int)\App\Models\Setting::get('urgent_booking_fee', 200);
         }
 
         // Duplicate submission guard & Capacity check for all group attendees
@@ -877,30 +876,29 @@ class BookingController extends Controller
             ];
         }
 
-        // Validate blocked day
-        if (!$isUrgent) {
-            $matchingBlockedDays = \App\Models\BlockedDay::getMatchingBlockedDays($bookingDate);
-            $isBlocked = false;
-            $startMin = $this->timeToMinutes($bookingTime);
-            $endMin = $startMin + $totalGroupDuration;
+        // Validate blocked day: Any booking on a blocked day/time automatically becomes urgent and incurs the urgent fee
+        $matchingBlockedDays = \App\Models\BlockedDay::getMatchingBlockedDays($bookingDate);
+        $isBlocked = false;
+        $startMin = $this->timeToMinutes($bookingTime);
+        $endMin = $startMin + $totalGroupDuration;
 
-            foreach ($matchingBlockedDays as $bd) {
-                if (is_null($bd->start_time) && is_null($bd->end_time)) {
+        foreach ($matchingBlockedDays as $bd) {
+            if (is_null($bd->start_time) && is_null($bd->end_time)) {
+                $isBlocked = true;
+                break;
+            } else {
+                $bStart = $this->timeToMinutes($bd->start_time);
+                $bEnd = $this->timeToMinutes($bd->end_time);
+                if (max($startMin, $bStart) < min($endMin, $bEnd)) {
                     $isBlocked = true;
                     break;
-                } else {
-                    $bStart = $this->timeToMinutes($bd->start_time);
-                    $bEnd = $this->timeToMinutes($bd->end_time);
-                    if (max($startMin, $bStart) < min($endMin, $bEnd)) {
-                        $isBlocked = true;
-                        break;
-                    }
                 }
             }
+        }
 
-            if ($isBlocked) {
-                return redirect()->back()->withInput()->withErrors(['consultation_date' => 'عذراً، هذا الوقت/التاريخ غير متاح للحجز (إجازة مغلقة).']);
-            }
+        if ($isBlocked && !$isUrgent) {
+            $isUrgent = true;
+            $urgentFee = (int)\App\Models\Setting::get('urgent_booking_fee', 200);
         }
 
         // Duplicate submission guard & Capacity check
@@ -1052,8 +1050,12 @@ class BookingController extends Controller
         }
 
         if (!$isUrgent && \App\Models\BlockedDay::isDateBlocked($date)) {
+            $urgentFee = (int)\App\Models\Setting::get('urgent_booking_fee', 200);
             return response()->json([
-                'error' => 'عذراً، هذا اليوم إجازة ولا تتوفر به حجوزات.'
+                'is_blocked_day' => true,
+                'urgent_required' => true,
+                'urgent_fee' => $urgentFee,
+                'error' => "هذا اليوم إجازة رسمية، وتم تفعيل الحجز المستعجل تلقائياً برسوم إضافية ({$urgentFee} ج.م) على الحجز."
             ]);
         }
 
@@ -1088,12 +1090,12 @@ class BookingController extends Controller
             }
         }
 
-        // Base slots: Summer (3:00 PM and 7:30 PM) vs Winter (2:00 PM and 5:00 PM)
+        // Base slot: Summer (3:00 PM only - removed 7:30 PM) vs Winter (2:00 PM only)
         $timeVal = strtotime($date);
         $month = (int)date('m', $timeVal);
         $day = (int)date('d', $timeVal);
         $isSummer = (($month >= 5 && $month <= 11) || ($month == 12 && $day == 1));
-        $baseSlots = $isSummer ? [900, 1170] : [840, 1020];
+        $baseSlots = $isSummer ? [900] : [840];
 
         // Filter base slots to only include those within the gender's boundary
         $baseSlots = array_filter($baseSlots, function($base) use ($minHour, $maxHour) {
@@ -1242,10 +1244,28 @@ class BookingController extends Controller
 
         // Filter out times that are less than 40 minutes from now (handles midnight transitions)
         $now = time();
-        $availableStartTimes = array_filter($availableStartTimes, function($minutes) use ($date, $now) {
+        $availableStartTimes = array_values(array_filter($availableStartTimes, function($minutes) use ($date, $now) {
             $slotTimestamp = strtotime($date) + ($minutes * 60);
             return ($slotTimestamp - $now) >= 40 * 60;
-        });
+        }));
+
+        // For standard bookings, if all primary slots were filtered out (e.g. passed 40-min window),
+        // scan forward in 30-min steps to find the first available slot
+        if (!$isUrgent && empty($availableStartTimes)) {
+            for ($time = $minHour; $time <= $maxHour; $time += 30) {
+                $slotTimestamp = strtotime($date) + ($time * 60);
+                if (($slotTimestamp - $now) >= 40 * 60 && $isSlotFree($time, $duration)) {
+                    $availableStartTimes[] = $time;
+                    break;
+                }
+            }
+        }
+
+        // Sort chronologically and return ONLY the first available slot for regular bookings
+        sort($availableStartTimes);
+        if (!$isUrgent && count($availableStartTimes) > 1) {
+            $availableStartTimes = array_slice($availableStartTimes, 0, 1);
+        }
 
         // Format output
         $formattedTimes = [];

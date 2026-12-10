@@ -90,6 +90,19 @@ class VisitResource extends Resource
                                 if (count($parts) < 2) return (float)$state;
                                 return (float)$parts[0] + ((float)$parts[1] / 60);
                             }),
+
+                        Forms\Components\Placeholder::make('status_badge_display')
+                            ->label('حالة الجلسة')
+                            ->content(function (?Visit $record) {
+                                if (!$record) {
+                                    return new \Illuminate\Support\HtmlString('<span style="background:#f59e0b;color:#fff;padding:4px 12px;border-radius:9999px;font-weight:bold;font-size:0.85rem;">⏳ قيد التنفيذ</span>');
+                                }
+                                if ($record->isCompleted()) {
+                                    $timeStr = $record->completed_at ? ' (' . $record->completed_at->format('d-m-Y h:i A') . ')' : '';
+                                    return new \Illuminate\Support\HtmlString('<span style="background:#10b981;color:#fff;padding:6px 14px;border-radius:9999px;font-weight:bold;font-size:0.9rem;">✅ مكتملة' . e($timeStr) . '</span>');
+                                }
+                                return new \Illuminate\Support\HtmlString('<span style="background:#f59e0b;color:#fff;padding:6px 14px;border-radius:9999px;font-weight:bold;font-size:0.9rem;">⏳ غير مكتملة (قيد التنفيذ)</span>');
+                            }),
                     ])->columns(2),
 
                 // Section 2: Visit Details (Allow editing complaint & notes)
@@ -621,13 +634,52 @@ class VisitResource extends Resource
                             ->hint(fn () => self::getPriceUpdatingHint())
                             ->reactive(),
 
+                        Forms\Components\TextInput::make('kashier_paid')
+                            ->label('المدفوع عبر كاشير (EGP)')
+                            ->numeric()
+                            ->default(0)
+                            ->prefix('EGP')
+                            ->reactive()
+                            ->afterStateHydrated(function ($state, callable $set, ?Visit $record) {
+                                if ($record && ($state === null || (float)$state == 0) && (float)($record->cash_paid ?? 0) == 0) {
+                                    $set('kashier_paid', $record->getEffectiveKashierAmount());
+                                }
+                            })
+                            ->afterStateUpdated(function ($state, callable $set, callable $get) {
+                                $kashier = (float) ($state ?: 0);
+                                $cash = (float) ($get('cash_paid') ?: 0);
+                                $set('paid', round($kashier + $cash, 2));
+                                self::updateVisitTotals($set, $get);
+                            }),
+
+                        Forms\Components\TextInput::make('cash_paid')
+                            ->label('المدفوع كاش (EGP)')
+                            ->numeric()
+                            ->default(0)
+                            ->prefix('EGP')
+                            ->reactive()
+                            ->afterStateHydrated(function ($state, callable $set, ?Visit $record) {
+                                if ($record && ($state === null || (float)$state == 0) && (float)($record->kashier_paid ?? 0) == 0) {
+                                    $set('cash_paid', $record->getEffectiveCashAmount());
+                                }
+                            })
+                            ->afterStateUpdated(function ($state, callable $set, callable $get) {
+                                $cash = (float) ($state ?: 0);
+                                $kashier = (float) ($get('kashier_paid') ?: 0);
+                                $set('paid', round($kashier + $cash, 2));
+                                self::updateVisitTotals($set, $get);
+                            }),
+
                         Forms\Components\TextInput::make('paid')
-                            ->label('إجمالي المدفوع')
+                            ->label('إجمالي المدفوع (كاشير + كاش)')
                             ->required()
                             ->numeric()
                             ->prefix('EGP')
                             ->reactive()
                             ->afterStateUpdated(function ($state, callable $set, callable $get) {
+                                $paidTotal = (float) ($state ?: 0);
+                                $kashier = (float) ($get('kashier_paid') ?: 0);
+                                $set('cash_paid', max(0, round($paidTotal - $kashier, 2)));
                                 self::updateVisitTotals($set, $get);
                             }),
 
@@ -769,6 +821,13 @@ class VisitResource extends Resource
                     })
                     ->searchable()
                     ->sortable(),
+                Tables\Columns\TextColumn::make('status')
+                    ->label('حالة الجلسة')
+                    ->badge()
+                    ->state(fn (Visit $record): string => $record->isCompleted() ? 'مكتملة' : 'غير مكتملة')
+                    ->color(fn (Visit $record): string => $record->isCompleted() ? 'success' : 'warning')
+                    ->icon(fn (Visit $record): string => $record->isCompleted() ? 'heroicon-m-check-badge' : 'heroicon-m-clock')
+                    ->sortable(),
                 Tables\Columns\TextColumn::make('request.is_urgent')
                     ->label('نوع الموعد')
                     ->badge()
@@ -779,6 +838,18 @@ class VisitResource extends Resource
                     ->label('السعر النهائي')
                     ->money("EGP")
                     ->description(fn ($record) => $record->request?->is_urgent ? 'يشمل رسوم مستعجل' : null)
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('kashier_paid')
+                    ->label('مدفوع كاشير')
+                    ->state(fn (Visit $record) => $record->getEffectiveKashierAmount())
+                    ->money('EGP')
+                    ->color('info')
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('cash_paid')
+                    ->label('مدفوع كاش')
+                    ->state(fn (Visit $record) => $record->getEffectiveCashAmount())
+                    ->money('EGP')
+                    ->color('success')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('coupon_code')
                     ->label('الكوبون المطبق')
@@ -845,6 +916,23 @@ class VisitResource extends Resource
                     }),
             ])
             ->actions([
+                Tables\Actions\Action::make('completeVisit')
+                    ->label('إتمام الجلسة')
+                    ->icon('heroicon-o-check-badge')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading('تأكيد إتمام الجلسة')
+                    ->modalDescription('هل أنت متأكد من إتمام هذه الجلسة؟ ستظهر حالة الجلسة مكتملة وتُحتسب في رواتب المختصين.')
+                    ->modalSubmitActionLabel('نعم، إتمام الجلسة')
+                    ->visible(fn (Visit $record): bool => !$record->isCompleted())
+                    ->action(function (Visit $record): void {
+                        $record->markAsCompleted();
+
+                        \Filament\Notifications\Notification::make()
+                            ->title('✅ تم إتمام الجلسة بنجاح')
+                            ->success()
+                            ->send();
+                    }),
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),

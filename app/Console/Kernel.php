@@ -12,7 +12,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        // Prepare daily specialist salaries automatically at 11:59 PM every day
+        $schedule->command('payroll:process-daily')->dailyAt('23:59');
     }
 
     /**

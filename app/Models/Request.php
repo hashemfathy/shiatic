@@ -58,4 +58,24 @@ class Request extends Model
     {
         return $this->belongsTo(Request::class, 'parent_id');
     }
+
+    /**
+     * Check if the booking deposit was actually paid via Kashier (must be 'paid' and have a non-empty transaction_id)
+     */
+    public function isKashierPaidVerified(): bool
+    {
+        return $this->payment_status === 'paid' && !empty(trim((string) $this->transaction_id));
+    }
+
+    /**
+     * Get the verified Kashier deposit amount (0 if not paid or no transaction_id)
+     */
+    public function getVerifiedKashierAmount(): float
+    {
+        if (!$this->isKashierPaidVerified()) {
+            return 0.0;
+        }
+
+        return round((float) ($this->deposit ?: $this->paid_amount ?: 0), 2);
+    }
 }

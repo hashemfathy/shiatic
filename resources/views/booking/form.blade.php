@@ -2729,6 +2729,16 @@
                 fetch(`{{ route('booking.available-times') }}?date=${dateVal}&attendees=${payloadStr}&is_urgent=0`)
                     .then(res => res.json())
                     .then(data => {
+                        if (data.urgent_required) {
+                            const urgentCheckbox = document.getElementById('is_urgent');
+                            if (urgentCheckbox && !urgentCheckbox.checked) {
+                                urgentCheckbox.checked = true;
+                                alert(data.error);
+                                updateFormInputsAndPricing();
+                                handleUrgentToggle();
+                                return;
+                            }
+                        }
                         if (data.error) {
                             timeSelect.innerHTML = `<option value="" disabled selected hidden>${data.error}</option>`;
                             alert(data.error);
@@ -3929,6 +3939,15 @@
                 .then(response => response.json())
                 .then(data => {
                     timeSelect.innerHTML = '';
+                    if (data.urgent_required) {
+                        const thUrgentCheckbox = document.getElementById('th_is_urgent');
+                        if (thUrgentCheckbox && !thUrgentCheckbox.checked) {
+                            thUrgentCheckbox.checked = true;
+                            alert(data.error);
+                            thUrgentCheckbox.dispatchEvent(new Event('change'));
+                            return;
+                        }
+                    }
                     if (data.error) {
                         timeSelect.innerHTML = `<option value="" disabled selected>${data.error}</option>`;
                         return;
@@ -4390,6 +4409,15 @@
                 fetch(`{{ route('booking.available-times') }}?date=${dateVal}&attendees=${payloadStr}&is_urgent=0`)
                     .then(res => res.json())
                     .then(data => {
+                        if (data.urgent_required) {
+                            const csUrgentCheckbox = document.getElementById('cs_is_urgent');
+                            if (csUrgentCheckbox && !csUrgentCheckbox.checked) {
+                                csUrgentCheckbox.checked = true;
+                                alert(data.error);
+                                handleConsultationUrgentToggle();
+                                return;
+                            }
+                        }
                         if (data.error) {
                             timeSelect.innerHTML = `<option value="" disabled selected hidden>${data.error}</option>`;
                             alert(data.error);

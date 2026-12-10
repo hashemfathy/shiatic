@@ -92,6 +92,7 @@ class KashierService
             'order' => (string) $orderData['order_id'],
             'merchantId' => $mid,
             'merchantRedirect' => $orderData['redirect_url'] ?? route('payment.kashier.callback'),
+            'serverWebhook' => $orderData['webhook_url'] ?? route('payment.kashier.webhook'),
             'type' => 'one-time',
             'allowedMethods' => 'card,wallet',
             'customer' => [
@@ -196,5 +197,238 @@ class KashierService
         ]);
 
         return false;
+    }
+
+    /**
+     * Check if a status string from Kashier indicates a successful/approved payment
+     */
+    public function isPaidStatus(?string $status): bool
+    {
+        if (!$status) {
+            return false;
+        }
+
+        return in_array(strtoupper(trim($status)), [
+            'SUCCESS',
+            'APPROVED',
+            'CAPTURED',
+            'PAID',
+            'COMPLETED',
+        ], true);
+    }
+
+    /**
+     * Query Kashier v3 API for the payment status of a specific session ID
+     */
+    public function getSessionPaymentStatus(string $sessionId): array
+    {
+        $sessionId = trim($sessionId);
+        if ($sessionId === '') {
+            return ['success' => false, 'is_paid' => false, 'message' => 'Session ID فارغ'];
+        }
+
+        $baseUrl = rtrim($this->getBaseUrl(), '/');
+        $apiKey = $this->getApiKey();
+        $secretKey = $this->getSecretKey();
+
+        $headers = [
+            'Authorization' => $secretKey,
+            'api-key' => $apiKey,
+            'Content-Type' => 'application/json',
+            'Accept' => 'application/json',
+        ];
+
+        // Try v3 payment session endpoints (/v3/payment/sessions/{id}/payment and /v3/payment/sessions/{id})
+        $endpointsToTry = [
+            "{$baseUrl}/v3/payment/sessions/{$sessionId}/payment",
+            "{$baseUrl}/v3/payment/sessions/{$sessionId}",
+        ];
+
+        $lastError = null;
+
+        foreach ($endpointsToTry as $endpoint) {
+            try {
+                $response = Http::withHeaders($headers)->timeout(20)->get($endpoint);
+
+                if ($response->successful()) {
+                    $json = $response->json() ?? [];
+                    $data = $json['data'] ?? $json['response'] ?? $json;
+
+                    $status = (string) (
+                        $data['status']
+                        ?? $data['paymentStatus']
+                        ?? $json['status']
+                        ?? $json['paymentStatus']
+                        ?? data_get($data, 'payment.status')
+                        ?? data_get($data, 'transaction.status')
+                        ?? ''
+                    );
+
+                    // Also inspect history/transactions array if present in session response
+                    $transactions = $data['transactions'] ?? $data['history'] ?? data_get($data, 'payment.transactions') ?? [];
+                    $approvedTx = null;
+                    if (is_array($transactions)) {
+                        foreach ($transactions as $tx) {
+                            if (!is_array($tx)) {
+                                continue;
+                            }
+                            $txStatus = (string) ($tx['status'] ?? $tx['paymentStatus'] ?? '');
+                            if ($this->isPaidStatus($txStatus)) {
+                                $approvedTx = $tx;
+                                $status = $txStatus;
+                            }
+                        }
+                    }
+
+                    $isPaid = $this->isPaidStatus($status);
+
+                    $transactionId = (string) (
+                        ($approvedTx['transactionId'] ?? $approvedTx['kashierTxnId'] ?? $approvedTx['id'] ?? null)
+                        ?? $data['transactionId']
+                        ?? $data['kashierTxnId']
+                        ?? data_get($data, 'payment.transactionId')
+                        ?? data_get($data, 'transaction.transactionId')
+                        ?? data_get($data, 'transaction.id')
+                        ?? $data['orderId']
+                        ?? $data['order']
+                        ?? ''
+                    );
+
+                    $orderId = (string) (
+                        $data['merchantOrderId']
+                        ?? $data['orderId']
+                        ?? $data['order']
+                        ?? data_get($data, 'paymentParams.order')
+                        ?? ''
+                    );
+
+                    $amount = (float) (
+                        ($approvedTx['amount'] ?? null)
+                        ?? $data['amount']
+                        ?? data_get($data, 'paymentParams.amount')
+                        ?? 0
+                    );
+
+                    if ($isPaid) {
+                        return [
+                            'success' => true,
+                            'is_paid' => true,
+                            'status' => strtoupper($status),
+                            'transaction_id' => $transactionId ?: $orderId ?: $sessionId,
+                            'order_id' => $orderId,
+                            'amount' => $amount,
+                            'raw' => $json,
+                        ];
+                    }
+
+                    $lastError = 'حالة الجلسة في كاشير: ' . ($status ?: 'غير مدفوعة');
+                } else {
+                    $lastError = 'HTTP ' . $response->status() . ': ' . $response->body();
+                }
+            } catch (\Throwable $e) {
+                $lastError = $e->getMessage();
+                Log::warning("Kashier session status check error ({$endpoint}): " . $e->getMessage());
+            }
+        }
+
+        return [
+            'success' => false,
+            'is_paid' => false,
+            'message' => $lastError ?? 'لم يتم العثور على معاملة مدفوعة لهذه الجلسة',
+        ];
+    }
+
+    /**
+     * Verify all stored Kashier sessions for a booking Request model
+     */
+    public function verifyBookingPayment(\App\Models\Request $booking): array
+    {
+        if (empty($booking->payment_meta) && $booking->exists) {
+            $booking = $booking->fresh() ?? $booking;
+        }
+
+        if ($booking->isKashierPaidVerified()) {
+            return [
+                'is_paid' => true,
+                'transaction_id' => $booking->transaction_id,
+                'amount' => (float) ($booking->paid_amount ?: $booking->deposit),
+                'message' => 'الطلب مسجل كمدفوع بالفعل برقم عملية: ' . $booking->transaction_id,
+            ];
+        }
+
+        $meta = [];
+        if (!empty($booking->payment_meta)) {
+            $decoded = is_string($booking->payment_meta)
+                ? json_decode($booking->payment_meta, true)
+                : (array) $booking->payment_meta;
+            if (is_array($decoded)) {
+                $meta = $decoded;
+            }
+        }
+
+        $sessionsToCheck = [];
+
+        if (!empty($meta['session_id'])) {
+            $sessionsToCheck[] = [
+                'session_id' => (string) $meta['session_id'],
+                'order_id' => (string) ($meta['order_id'] ?? ''),
+            ];
+        }
+
+        if (!empty($meta['history']) && is_array($meta['history'])) {
+            // Check newest sessions first
+            foreach (array_reverse($meta['history']) as $item) {
+                if (!empty($item['session_id'])) {
+                    $sessionsToCheck[] = [
+                        'session_id' => (string) $item['session_id'],
+                        'order_id' => (string) ($item['order_id'] ?? ''),
+                    ];
+                }
+            }
+        }
+
+        // Deduplicate by session_id
+        $uniqueSessions = [];
+        foreach ($sessionsToCheck as $s) {
+            $uniqueSessions[$s['session_id']] = $s;
+        }
+
+        if (empty($uniqueSessions)) {
+            return [
+                'is_paid' => false,
+                'message' => 'لا يوجد معرّف جلسة دفع (session_id) مسجل لهذا الطلب في النظام للتحقق منه تلقائياً.',
+            ];
+        }
+
+        $lastMessage = 'لم يتم العثور على معاملة ناجحة.';
+        foreach ($uniqueSessions as $sessionId => $sessionInfo) {
+            $result = $this->getSessionPaymentStatus($sessionId);
+            if (!empty($result['is_paid'])) {
+                $txId = !empty($result['transaction_id'])
+                    ? $result['transaction_id']
+                    : ($sessionInfo['order_id'] ?: ('KASHIER-' . $booking->id));
+                $amount = !empty($result['amount']) && $result['amount'] > 0
+                    ? (float) $result['amount']
+                    : (float) $booking->deposit;
+
+                return [
+                    'is_paid' => true,
+                    'transaction_id' => $txId,
+                    'order_id' => $result['order_id'] ?: $sessionInfo['order_id'],
+                    'session_id' => $sessionId,
+                    'amount' => $amount,
+                    'raw' => $result['raw'] ?? [],
+                    'message' => "تم التأكد من الدفع بنجاح في كاشير (رقم العملية: {$txId})",
+                ];
+            }
+            if (!empty($result['message'])) {
+                $lastMessage = $result['message'];
+            }
+        }
+
+        return [
+            'is_paid' => false,
+            'message' => $lastMessage,
+        ];
     }
 }

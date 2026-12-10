@@ -709,6 +709,7 @@ class RequestResource extends Resource
                     'payment_method',
                     'paid_amount',
                     'paid_at',
+                    'payment_meta',
                 ]); 
             })
             ->recordClasses(fn (Model $record) => match (true) {
@@ -822,19 +823,19 @@ class RequestResource extends Resource
                 Tables\Columns\TextColumn::make('payment_status')
                     ->label('حالة الدفع')
                     ->badge()
-                    ->state(fn ($record) => match ($record->payment_status) {
-                        'paid' => 'مدفوع أونلاين',
-                        'failed' => 'فشل الدفع',
+                    ->state(fn ($record) => match (true) {
+                        $record->isKashierPaidVerified() => 'مدفوع كاشير (مؤكد)',
+                        $record->payment_status === 'failed' => 'فشل الدفع',
                         default => 'غير مدفوع',
                     })
-                    ->color(fn ($record) => match ($record->payment_status) {
-                        'paid' => 'success',
-                        'failed' => 'danger',
+                    ->color(fn ($record) => match (true) {
+                        $record->isKashierPaidVerified() => 'success',
+                        $record->payment_status === 'failed' => 'danger',
                         default => 'warning',
                     })
-                    ->icon(fn ($record) => match ($record->payment_status) {
-                        'paid' => 'heroicon-m-check-badge',
-                        'failed' => 'heroicon-m-x-circle',
+                    ->icon(fn ($record) => match (true) {
+                        $record->isKashierPaidVerified() => 'heroicon-m-check-badge',
+                        $record->payment_status === 'failed' => 'heroicon-m-x-circle',
                         default => 'heroicon-m-clock',
                     })
                     ->sortable(),
@@ -881,6 +882,39 @@ class RequestResource extends Resource
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
+                Action::make('verify_kashier')
+                    ->label('التحقق من الدفع')
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('warning')
+                    ->visible(fn (Request $record): bool => !$record->isKashierPaidVerified())
+                    ->action(function (Request $record): void {
+                        $record = $record->fresh() ?? $record;
+                        $kashierService = app(\App\Services\KashierService::class);
+                        $result = $kashierService->verifyBookingPayment($record);
+
+                        if (!empty($result['is_paid'])) {
+                            app(\App\Http\Controllers\KashierPaymentController::class)->markBookingAsPaid(
+                                $record,
+                                (string) $result['transaction_id'],
+                                (float) ($result['amount'] ?: $record->deposit),
+                                ['verified_via' => 'filament_manual_check', 'result' => $result]
+                            );
+
+                            \Filament\Notifications\Notification::make()
+                                ->title('✅ تم التأكد من الدفع بنجاح!')
+                                ->body("تم تحديث حالة الطلب إلى مدفوع وتسجيل رقم العملية: {$result['transaction_id']}")
+                                ->success()
+                                ->persistent()
+                                ->send();
+                        } else {
+                            \Filament\Notifications\Notification::make()
+                                ->title('لم يتم العثور على دفعة مؤكدة آلياً')
+                                ->body(($result['message'] ?? 'تعذر التحقق التلقائي.') . ' — إذا كنت تملك رقم العملية (TX-...) من لوحة كاشير، يمكنك إدخاله من زر التعديل (Edit).')
+                                ->warning()
+                                ->persistent()
+                                ->send();
+                        }
+                    }),
                 Action::make('Accept')
                     ->color('success')
                     ->icon('heroicon-o-check-circle')
@@ -1002,8 +1036,48 @@ class RequestResource extends Resource
                                             ->readOnly()
                                             ->prefix('EGP')
                                             ->reactive(),
+                                        Forms\Components\TextInput::make('kashier_paid')
+                                            ->label('المدفوع عبر كاشير')
+                                            ->numeric()
+                                            ->default(0)
+                                            ->reactive()
+                                            ->prefix('EGP')
+                                            ->afterStateUpdated(function (callable $set, callable $get, $state) {
+                                                $kashier = (float)($state ?? 0);
+                                                $cash = (float)($get('cash_paid') ?? 0);
+                                                $paid = round($kashier + $cash, 2);
+                                                $set('paid', $paid);
+                                                $finalPrice = (float)($get('price') ?? 0);
+                                                if ($paid > $finalPrice) {
+                                                    $set('due_to', round($paid - $finalPrice, 2));
+                                                    $set('due_from', 0);
+                                                } else {
+                                                    $set('due_from', round($finalPrice - $paid, 2));
+                                                    $set('due_to', 0);
+                                                }
+                                            }),
+                                        Forms\Components\TextInput::make('cash_paid')
+                                            ->label('المدفوع كاش')
+                                            ->numeric()
+                                            ->default(0)
+                                            ->reactive()
+                                            ->prefix('EGP')
+                                            ->afterStateUpdated(function (callable $set, callable $get, $state) {
+                                                $cash = (float)($state ?? 0);
+                                                $kashier = (float)($get('kashier_paid') ?? 0);
+                                                $paid = round($kashier + $cash, 2);
+                                                $set('paid', $paid);
+                                                $finalPrice = (float)($get('price') ?? 0);
+                                                if ($paid > $finalPrice) {
+                                                    $set('due_to', round($paid - $finalPrice, 2));
+                                                    $set('due_from', 0);
+                                                } else {
+                                                    $set('due_from', round($finalPrice - $paid, 2));
+                                                    $set('due_to', 0);
+                                                }
+                                            }),
                                         Forms\Components\TextInput::make('paid')
-                                            ->label('إجمالي المدفوع (مقدم + كاش/فيزا)')
+                                            ->label('إجمالي المدفوع (كاشير + كاش)')
                                             ->numeric()
                                             ->required()
                                             ->reactive()
@@ -1011,6 +1085,8 @@ class RequestResource extends Resource
                                             ->afterStateUpdated(function (callable $set, callable $get, $state) {
                                                 $finalPrice = (float)($get('price') ?? 0);
                                                 $paid = (float)($state ?? 0);
+                                                $kashier = (float)($get('kashier_paid') ?? 0);
+                                                $set('cash_paid', max(0, round($paid - $kashier, 2)));
                                                 if ($paid > $finalPrice) {
                                                     $set('due_to', round($paid - $finalPrice, 2));
                                                     $set('due_from', 0);
@@ -1129,7 +1205,9 @@ class RequestResource extends Resource
                         $totalPrice = $record->total_price ?? 0;
                         $deposit = $record->deposit ?? 0;
                         $finalPrice = $totalPrice - ($totalPrice * ($discountPercentage / 100));
-                        $paid = $deposit; // Default to deposit
+                        $kashierPaid = $record->getVerifiedKashierAmount();
+                        $cashPaid = max(0, round($finalPrice - $kashierPaid, 2));
+                        $paid = round($kashierPaid + $cashPaid, 2);
 
                         // Prepare default sessions
                         if ($record->booking_type === 'موعد مع مختص' || $record->service_type === 'موعد مع مختص') {
@@ -1183,6 +1261,8 @@ class RequestResource extends Resource
                             'deposit' => $deposit,
                             'discount_percentage' => $discountPercentage,
                             'price' => $finalPrice,
+                            'kashier_paid' => $kashierPaid,
+                            'cash_paid' => $cashPaid,
                             'paid' => $paid,
                             'due_from' => max(0, $finalPrice - $paid),
                             'due_to' => max(0, $paid - $finalPrice),
@@ -1243,6 +1323,8 @@ class RequestResource extends Resource
                                 return count($parts) >= 2 ? (float)$parts[0] + ((float)$parts[1] / 60) : (float)$data['visit_hour'];
                             })(),
                             'paid' => $data['paid'],
+                            'kashier_paid' => $data['kashier_paid'] ?? 0,
+                            'cash_paid' => $data['cash_paid'] ?? 0,
                             'due_from' => $data['due_from'] > 0 ? $data['due_from'] : null,
                             'due_to' => $data['due_to'] > 0 ? $data['due_to'] : null,
                             'discount_percentage' => $data['discount_percentage'],
