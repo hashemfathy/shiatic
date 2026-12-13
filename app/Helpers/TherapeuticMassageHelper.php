@@ -144,10 +144,10 @@ class TherapeuticMassageHelper
         $moderateTechCount = count($moderateTechniquesList);
 
         // Fallbacks if database not seeded
-        if ($severeTechCount === 0 && $totalSevereCount > 0) {
+        if (!$severeProto && $severeTechCount === 0 && $totalSevereCount > 0) {
             $severeTechCount = $totalSevereCount * 2;
         }
-        if ($moderateTechCount === 0 && $totalModerateCount > 0) {
+        if (!$moderateProto && $moderateTechCount === 0 && $totalModerateCount > 0) {
             $moderateTechCount = $totalModerateCount * 1;
         }
 

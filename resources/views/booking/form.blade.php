@@ -3153,16 +3153,18 @@
             // Technique count per region from DB
             const dbSevCounts = dynamicMassageConfig?.techniqueCounts?.['severe']?.[bloodKey]?.[bracket] || {};
             const dbModCounts = dynamicMassageConfig?.techniqueCounts?.['moderate']?.[bloodKey]?.[bracket] || {};
+            const hasDbSevCounts = Object.keys(dbSevCounts).length > 0;
+            const hasDbModCounts = Object.keys(dbModCounts).length > 0;
 
             let sevCount = 0;
             severeRegionsSet.forEach(rNum => {
-                const count = dbSevCounts[rNum] ?? (thSevereTechniqueMaps?.[bloodKey]?.[bracket]?.[rNum] ?? 2);
+                const count = hasDbSevCounts ? (dbSevCounts[rNum] ?? 0) : (thSevereTechniqueMaps?.[bloodKey]?.[bracket]?.[rNum] ?? 2);
                 sevCount += count;
             });
 
             let modCount = 0;
             moderateRegionsSet.forEach(rNum => {
-                const count = dbModCounts[rNum] ?? (thModerateTechniqueMap?.[rNum] ?? 1);
+                const count = hasDbModCounts ? (dbModCounts[rNum] ?? 0) : (thModerateTechniqueMap?.[rNum] ?? 1);
                 modCount += count;
             });
 
