@@ -858,7 +858,7 @@
                             </div>
                             <div class="d-flex justify-content-between" id="cs_duration_row">
                                 <span>المدة المتوقعة:</span>
-                                <span class="fw-bold text-dark"><span id="cs_summary_total_duration" class="text-info">15</span> دقيقة</span>
+                                <span class="fw-bold text-dark"><span id="cs_summary_total_duration" class="text-info">20</span> دقيقة</span>
                             </div>
                         </div>
 
@@ -1883,7 +1883,7 @@
                     <span class="fw-bold text-dark">
                         الخدمة: <span class="text-primary">موعد مع مختص (استشارة)</span> | 
                         السعر: <span class="text-danger" id="cs_attendee_summary_price_{index}">209.00</span> ج.م | 
-                        المدة: <span class="text-info">15</span> دقيقة
+                        المدة: <span class="text-info">20</span> دقيقة
                     </span>
                 </div>
             </div>
@@ -4231,7 +4231,7 @@
 
                 const attendee = {
                     index: index,
-                    duration: 15,
+                    duration: 20,
                     price: 200.0
                 };
                 consultationAttendees.push(attendee);
@@ -4303,7 +4303,7 @@
                 let totalSessionsPrice = 0;
                 consultationAttendees.forEach((att) => {
                     att.price = 200.0;
-                    att.duration = 15;
+                    att.duration = 20;
                     totalSessionsPrice += att.price;
                 });
 
@@ -4337,7 +4337,7 @@
                             <td>${idx + 1}</td>
                             <td class="fw-bold">${nameVal}</td>
                             <td>موعد مع مختص (استشارة)</td>
-                            <td>15 دقيقة</td>
+                            <td>20 دقيقة</td>
                             <td class="text-warning fw-bold">${attGrossPrice.toFixed(2)} ج.م</td>
                         `;
                         tbody.appendChild(row);
@@ -4393,7 +4393,7 @@
                     const genderVal = document.getElementById(`cs_gender_${att.index}`)?.value || 'male';
                     return {
                         gender: genderVal,
-                        duration: 15
+                        duration: 20
                     };
                 });
 
@@ -4457,7 +4457,7 @@
                     const genderVal = document.getElementById(`cs_gender_${att.index}`)?.value || 'male';
                     return {
                         gender: genderVal,
-                        duration: 15
+                        duration: 20
                     };
                 });
 

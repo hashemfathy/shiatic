@@ -823,7 +823,7 @@ class BookingController extends Controller
         $attendeesInput = $request->input('attendees', []);
         $processedAttendees = [];
         $totalSessionsPrice = 0;
-        $totalGroupDuration = 15;
+        $totalGroupDuration = 20;
         $groupGendersAndDurations = [];
 
         foreach ($attendeesInput as $index => $attData) {
@@ -839,7 +839,7 @@ class BookingController extends Controller
             $notes = trim($attData['notes'] ?? ($attData['complaint'] ?? ''));
             $numbness = $attData['numbness'] ?? 'لا يوجد';
 
-            $duration = 15;
+            $duration = 20;
             $price = 200.0;
 
             $descParts = [];
@@ -853,7 +853,7 @@ class BookingController extends Controller
             if (!empty($notes)) {
                 $descParts[] = "الشكوى أو سبب الاستشارة: {$notes}";
             }
-            $descParts[] = "مدة الموعد: 15 دقيقة | السعر: 200.00 ج.م";
+            $descParts[] = "مدة الموعد: 20 دقيقة | السعر: 200.00 ج.م";
 
             $processedAttendees[] = [
                 'name' => $name,

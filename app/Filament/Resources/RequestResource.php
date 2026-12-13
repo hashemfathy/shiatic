@@ -2170,7 +2170,7 @@ class RequestResource extends Resource
         if ($couponDiscount > 0) {
             $price = max(0, $price - $couponDiscount);
         }
-        $duration = 15;
+        $duration = 20;
         $deposit = (int)$price;
 
         $descParts = [];
@@ -2179,7 +2179,7 @@ class RequestResource extends Resource
         if (!empty($notes)) {
             $descParts[] = "الشكوى أو سبب الاستشارة: {$notes}";
         }
-        $descParts[] = "مدة الموعد: 15 دقيقة | السعر: 200.00 ج.م";
+        $descParts[] = "مدة الموعد: 20 دقيقة | السعر: 200.00 ج.م";
         if ($isUrgent) {
             $descParts[] = "الحجز المستعجل [رسوم إضافية: {$urgentFee} ج.م]";
         }
