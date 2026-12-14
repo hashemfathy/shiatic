@@ -81,22 +81,36 @@ class Visit extends Model
             $paid = (float) ($visit->paid ?? 0);
             $kashierPaid = (float) ($visit->kashier_paid ?? 0);
             $cashPaid = (float) ($visit->cash_paid ?? 0);
+            $dueFrom = (float) ($visit->due_from ?? 0);
 
-            if ($kashierPaid == 0 && $cashPaid == 0) {
-                if ($visit->request_id) {
-                    $req = Request::find($visit->request_id);
-                    if ($req && $req->isKashierPaidVerified()) {
-                        $kashierPaid = $req->getVerifiedKashierAmount();
-                    }
-                }
-                $targetTotal = $paid > 0 ? $paid : $finalPrice;
-                $cashPaid = max(0, round($targetTotal - $kashierPaid, 2));
+            $isExplicitDeferredOrRoomRental = $dueFrom > 0 || ($visit->type === 'حجز غرفة' && $visit->paid !== null);
+
+            if ($isExplicitDeferredOrRoomRental) {
                 $visit->kashier_paid = round($kashierPaid, 2);
-                $visit->cash_paid = $cashPaid;
-            }
+                if ($cashPaid == 0 && $kashierPaid == 0 && $paid > 0) {
+                    $cashPaid = $paid;
+                }
+                $visit->cash_paid = round($cashPaid, 2);
+                $visit->paid = round((float) $visit->kashier_paid + (float) $visit->cash_paid, 2);
+                $visit->due_from = max(0.0, round($finalPrice - (float) $visit->paid, 2));
+                $visit->due_to = max(0.0, round((float) $visit->paid - $finalPrice, 2));
+            } else {
+                if ($kashierPaid == 0 && $cashPaid == 0) {
+                    if ($visit->request_id) {
+                        $req = Request::find($visit->request_id);
+                        if ($req && $req->isKashierPaidVerified()) {
+                            $kashierPaid = $req->getVerifiedKashierAmount();
+                        }
+                    }
+                    $targetTotal = $paid > 0 ? $paid : $finalPrice;
+                    $cashPaid = max(0, round($targetTotal - $kashierPaid, 2));
+                    $visit->kashier_paid = round($kashierPaid, 2);
+                    $visit->cash_paid = $cashPaid;
+                }
 
-            if ($visit->paid === null || $visit->paid == 0) {
-                $visit->paid = round((float)$visit->kashier_paid + (float)$visit->cash_paid, 2);
+                if ($visit->paid === null || $visit->paid == 0) {
+                    $visit->paid = round((float)$visit->kashier_paid + (float)$visit->cash_paid, 2);
+                }
             }
         });
     }
@@ -150,6 +164,10 @@ class Visit extends Model
      */
     public function getEffectiveCashAmount(): float
     {
+        if ((float) ($this->due_from ?? 0) > 0 || $this->type === 'حجز غرفة') {
+            return round((float) ($this->cash_paid ?? 0), 2);
+        }
+
         $finalPrice = (float) ($this->price ?? 0);
         if ((float)$this->kashier_paid > 0 || (float)$this->cash_paid > 0) {
             return round((float) $this->cash_paid, 2);

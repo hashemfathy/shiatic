@@ -44,6 +44,8 @@ class ManagePreventivePricing extends Page implements HasForms
             'massage' => $massage,
             'cracking' => $cracking,
             'hijama' => $hijama,
+            'room_rental_price_per_minute' => (float) Setting::get('room_rental_price_per_minute', 5),
+            'room_rental_duration' => (int) Setting::get('room_rental_duration', 60),
         ]);
     }
 
@@ -236,6 +238,26 @@ class ManagePreventivePricing extends Page implements HasForms
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
+
+                Section::make('🏠 إعدادات تسعير إيجار الغرفة')
+                    ->description('تحديد سعر الدقيقة والمدة الافتراضية لحجز الغرفة للمختصين (متزامنة مع إعدادات النظام)')
+                    ->schema([
+                        TextInput::make('room_rental_price_per_minute')
+                            ->label('سعر إيجار الغرفة للدقيقة')
+                            ->numeric()
+                            ->step('0.01')
+                            ->minValue(0)
+                            ->suffix('ج.م / دقيقة')
+                            ->required(),
+                        TextInput::make('room_rental_duration')
+                            ->label('المدة الافتراضية لإيجار الغرفة')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->suffix('دقيقة')
+                            ->required(),
+                    ])
+                    ->columns(2),
             ])
             ->statePath('data');
     }
@@ -275,6 +297,8 @@ class ManagePreventivePricing extends Page implements HasForms
         Setting::set(PreventivePricingHelper::MASSAGE_SETTING_KEY, $massagePayload);
         Setting::set(PreventivePricingHelper::CRACKING_SETTING_KEY, $crackingPayload);
         Setting::set(PreventivePricingHelper::HIJAMA_SETTING_KEY, $hijamaPayload);
+        Setting::set('room_rental_price_per_minute', (float) ($state['room_rental_price_per_minute'] ?? 5));
+        Setting::set('room_rental_duration', max(1, (int) ($state['room_rental_duration'] ?? 60)));
 
         PreventivePricingHelper::clearCache();
 

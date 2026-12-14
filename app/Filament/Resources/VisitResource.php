@@ -61,8 +61,20 @@ class VisitResource extends Resource
                             ->required()
                             ->reactive()
                             ->afterStateHydrated(function ($state, callable $set, ?Visit $record) {
-                                if ($record && $record->client) {
-                                    $set('gender', $record->request?->gender ?: $record->client->gender);
+                                if ($record) {
+                                    if ($record->type === 'حجز غرفة' && !empty($record->notes)) {
+                                        if (str_contains($record->notes, '(أنثى)')) {
+                                            $set('gender', 'female');
+                                            return;
+                                        }
+                                        if (str_contains($record->notes, '(ذكر)')) {
+                                            $set('gender', 'male');
+                                            return;
+                                        }
+                                    }
+                                    if ($record->client) {
+                                        $set('gender', $record->request?->gender ?: $record->client->gender);
+                                    }
                                 }
                             }),
 
@@ -659,7 +671,7 @@ class VisitResource extends Resource
                             ->prefix('EGP')
                             ->reactive()
                             ->afterStateHydrated(function ($state, callable $set, ?Visit $record) {
-                                if ($record && ($state === null || (float)$state == 0) && (float)($record->kashier_paid ?? 0) == 0) {
+                                if ($record && ($state === null || (float)$state == 0) && (float)($record->kashier_paid ?? 0) == 0 && (float)($record->due_from ?? 0) <= 0 && $record->type !== 'حجز غرفة') {
                                     $set('cash_paid', $record->getEffectiveCashAmount());
                                 }
                             })
@@ -851,6 +863,12 @@ class VisitResource extends Resource
                     ->money('EGP')
                     ->color('success')
                     ->sortable(),
+                Tables\Columns\TextColumn::make('due_from')
+                    ->label('المتبقي (آجل)')
+                    ->badge()
+                    ->formatStateUsing(fn ($state) => (float) ($state ?? 0) > 0 ? number_format((float) $state, 2) . ' EGP' : 'مسدد')
+                    ->color(fn ($state) => (float) ($state ?? 0) > 0 ? 'danger' : 'success')
+                    ->sortable(),
                 Tables\Columns\TextColumn::make('coupon_code')
                     ->label('الكوبون المطبق')
                     ->badge()
@@ -876,7 +894,12 @@ class VisitResource extends Resource
                         'وقائية' => 'وقائية',
                         'علاجية' => 'علاجية',
                         'رياضية' => 'رياضية',
+                        'حجز غرفة' => 'حجز غرفة',
+                        'موعد مع مختص' => 'موعد مع مختص',
                     ]),
+                Filter::make('has_due_from')
+                    ->label('عليها مبالغ متبقية (آجل)')
+                    ->query(fn (Builder $query): Builder => $query->where('due_from', '>', 0)),
                 Filter::make('Today')
                     ->default()
                     ->query(fn (Builder $query): Builder => $query->where('date', today()->toDateString())),
