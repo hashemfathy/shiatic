@@ -121,8 +121,8 @@ class VisitsRelationManager extends RelationManager
                             ->numeric()
                             ->default(1)
                             ->minValue(1)
-                            ->visible(fn (callable $get) => \App\Filament\Resources\VisitResource::isUnitService($get('type')))
-                            ->required(fn (callable $get) => \App\Filament\Resources\VisitResource::isUnitService($get('type')))
+                            ->visible(fn (callable $get) => \App\Filament\Resources\VisitResource::requiresQuantityInput($get('type')))
+                            ->required(fn (callable $get) => \App\Filament\Resources\VisitResource::requiresQuantityInput($get('type')))
                             ->dehydrated(true)
                             ->live(debounce: 300)
                             ->afterStateUpdated(function ($state, callable $set, callable $get) {

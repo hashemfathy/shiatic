@@ -433,36 +433,23 @@ class MassageHelper
                 }
             }
 
-            $isHard = ($massageIntensity === 'hard');
-            if (in_array('intensive', $packages)) {
-                $massagePrice = $isHard ? 1600.00 + ($totalRepetitions * 17) : 1200.00 + ($totalRepetitions * 13);
-            } elseif (in_array('economy', $packages)) {
-                $massagePrice = $isHard ? 950.00 + ($totalRepetitions * 17) : 725.00 + ($totalRepetitions * 13);
-            } else {
-                $massagePrice = $isHard ? ($totalRepetitions * 17) : ($totalRepetitions * 13);
-            }
+            $massageCalc = PreventivePricingHelper::calculateMassage($packages, $totalRepetitions, $style, $massageIntensity);
+            $massagePrice = $massageCalc['price'];
         }
 
         // Cracking
         $crackingPrice = 0;
         if ($crackingType !== 'none') {
-            if ($crackingType === 'whole_body') {
-                if ($crackingStyle === 'intensive') {
-                    $crackingPrice = 600.00;
-                } else {
-                    $crackingPrice = 450.00;
+            $crackingCountMap = \App\Helpers\CrackingHelper::getRegionTechniquesCount($crackingStyle);
+            $totalCrackingCount = 0;
+            foreach ($crackingRegions as $rNum) {
+                $rNum = (int)$rNum;
+                if (isset($crackingCountMap[$rNum])) {
+                    $totalCrackingCount += $crackingCountMap[$rNum];
                 }
-            } else {
-                $crackingCountMap = \App\Helpers\CrackingHelper::getRegionTechniquesCount($crackingStyle);
-                $totalCrackingCount = 0;
-                foreach ($crackingRegions as $rNum) {
-                    $rNum = (int)$rNum;
-                    if (isset($crackingCountMap[$rNum])) {
-                        $totalCrackingCount += $crackingCountMap[$rNum];
-                    }
-                }
-                $crackingPrice = $totalCrackingCount * 12.00;
             }
+            $crackingCalc = PreventivePricingHelper::calculateCracking($crackingType, $crackingStyle, $totalCrackingCount, 0);
+            $crackingPrice = $crackingCalc['price'];
         }
 
         // Hijama
@@ -479,60 +466,11 @@ class MassageHelper
 
             $totalCups = 0;
             foreach ($resolvedHijamaRegions as $rNum) {
-                $regionCups = 0;
-                $reps = $rNum;
-                if ($reps === 1) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 2; }
-                elseif ($reps === 2) { $regionCups = $hijamaStyle === 'intensive' ? 1 : 1; }
-                elseif ($reps === 3) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 4) { $regionCups = $hijamaStyle === 'intensive' ? 4 : 2; }
-                elseif ($reps === 5) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 2; }
-                elseif ($reps === 6) { $regionCups = $hijamaStyle === 'intensive' ? 1 : 1; }
-                elseif ($reps === 7) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 8) { $regionCups = $hijamaStyle === 'intensive' ? 4 : 2; }
-                elseif ($reps === 9) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 10) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 11) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 1; }
-                elseif ($reps === 12) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 1; }
-                elseif ($reps === 13) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 14) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 15) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 16) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 17) { $regionCups = $hijamaStyle === 'intensive' ? 1 : 1; }
-                elseif ($reps === 18) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 19) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 1; }
-                elseif ($reps === 20) { $regionCups = $hijamaStyle === 'intensive' ? 1 : 1; }
-                elseif ($reps === 21) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 22) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 1; }
-                elseif ($reps === 23) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 24) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 25) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 1; }
-                elseif ($reps === 26) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 27) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 28) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 1; }
-                elseif ($reps === 29) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 1; }
-                elseif ($reps === 30) { $regionCups = $hijamaStyle === 'intensive' ? 3 : 1; }
-                elseif ($reps === 31) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 32) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 33) { $regionCups = $hijamaStyle === 'intensive' ? 1 : 1; }
-                elseif ($reps === 34) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 35) { $regionCups = $hijamaStyle === 'intensive' ? 1 : 1; }
-                elseif ($reps === 36) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 37) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 38) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                elseif ($reps === 39) { $regionCups = $hijamaStyle === 'intensive' ? 2 : 1; }
-                $totalCups += $regionCups;
+                $totalCups += HijamaHelper::getRegionCups((int)$rNum, $hijamaStyle);
             }
 
-            if ($totalCups > 20) {
-                $cupPrice = 35;
-            } elseif ($totalCups >= 16) {
-                $cupPrice = 37;
-            } elseif ($totalCups >= 11) {
-                $cupPrice = 40;
-            } else {
-                $cupPrice = 45;
-            }
-            $hijamaPrice = $totalCups * $cupPrice;
+            $hijamaCalc = PreventivePricingHelper::calculateHijamaByCups($totalCups);
+            $hijamaPrice = $hijamaCalc['price'];
         }
 
         return [

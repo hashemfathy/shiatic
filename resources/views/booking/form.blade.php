@@ -1288,7 +1288,7 @@
                                             <input type="radio" id="cracking_full_body-{index}" name="attendees[{index}][cracking_type]" value="whole_body">
                                             <label for="cracking_full_body-{index}" class="ms-2">
                                                 تقويم الجسم كامل
-                                                <div class="fw-normal text-warning" style="font-size: 0.85rem; margin-top: 0.25rem;">مكثف (600 ج.م) أو اقتصادي (450 ج.م)</div>
+                                                <div class="fw-normal text-warning" style="font-size: 0.85rem; margin-top: 0.25rem;">مكثف ({{ number_format((float)($preventiveConfig['cracking']['whole_body_intensive_price'] ?? 600), 0) }} ج.م) أو اقتصادي ({{ number_format((float)($preventiveConfig['cracking']['whole_body_economy_price'] ?? 450), 0) }} ج.م)</div>
                                             </label>
                                         </div>
                                         
@@ -1894,6 +1894,27 @@
     <script>
         window.kashierCommissionPercent = parseFloat('{{ $kashierCommissionPercent ?? 2.75 }}') || 2.75;
         window.kashierCommissionFixed = parseFloat('{{ $kashierCommissionFixed ?? 3.0 }}') || 3.0;
+        window.preventiveConfig = @json($preventiveConfig ?? \App\Helpers\PreventivePricingHelper::getConfig());
+
+        window.getPreventiveHijamaCupPrice = function(totalCups) {
+            const tiers = (window.preventiveConfig && window.preventiveConfig.hijama && Array.isArray(window.preventiveConfig.hijama.tiers))
+                ? window.preventiveConfig.hijama.tiers
+                : [];
+            if (!tiers.length) return 45;
+            for (let i = 0; i < tiers.length; i++) {
+                const t = tiers[i];
+                const minC = Number(t.min_cups || 1);
+                const maxC = (t.max_cups === null || t.max_cups === '' || typeof t.max_cups === 'undefined') ? null : Number(t.max_cups);
+                if (totalCups >= minC && (maxC === null || totalCups <= maxC)) {
+                    return Number(t.price_per_cup || 0);
+                }
+            }
+            const last = tiers[tiers.length - 1];
+            if (totalCups >= Number(last.min_cups || 1)) {
+                return Number(last.price_per_cup || 0);
+            }
+            return Number(tiers[0].price_per_cup || 45);
+        };
 
         window.calculateGrossKashierAmount = function(netAmount) {
             if (netAmount <= 0) return 0;
@@ -2385,26 +2406,39 @@
                     let massagePrice = 0;
                     const pricingRows = document.getElementById(`pricing-rows-${index}`);
 
+                    const pMassageCfg = (window.preventiveConfig && window.preventiveConfig.massage) ? window.preventiveConfig.massage : {};
+                    const intMedBase = Number(pMassageCfg.intensive_medium_base ?? 1200);
+                    const intHardBase = Number(pMassageCfg.intensive_hard_base ?? 1600);
+                    const intBaseDur = Number(pMassageCfg.intensive_base_duration ?? 95.4);
+                    const intRepDur = Number(pMassageCfg.intensive_rep_duration ?? 1.8);
+                    const ecoMedBase = Number(pMassageCfg.economy_medium_base ?? 725);
+                    const ecoHardBase = Number(pMassageCfg.economy_hard_base ?? 950);
+                    const ecoBaseDur = Number(pMassageCfg.economy_base_duration ?? 57.4);
+                    const ecoRepDur = Number(pMassageCfg.economy_rep_duration ?? 1.4);
+                    const repPriceMed = Number(pMassageCfg.rep_price_medium ?? 13);
+                    const repPriceHard = Number(pMassageCfg.rep_price_hard ?? 17);
+                    const repUnitPrice = isHard ? repPriceHard : repPriceMed;
+
                     if (pricingRows) {
                         pricingRows.innerHTML = '';
                         if (isIntensiveChecked || isEconomyChecked || att.selectedRegions.size > 0) {
                             if (isIntensiveChecked) {
                                 document.getElementById(`treatment_style-${index}`).value = 'intensive';
-                                massageDuration = 95.4 + (totalRepetitionsInt * 1.8);
-                                massagePrice = isHard ? 1600.00 + (totalRepetitionsInt * 17) : 1200.00 + (totalRepetitionsInt * 13);
+                                massageDuration = intBaseDur + (totalRepetitionsInt * intRepDur);
+                                massagePrice = (isHard ? intHardBase : intMedBase) + (totalRepetitionsInt * repUnitPrice);
                                 pricingRows.innerHTML = `<tr><td><strong>كامل الجسم مكثف (${isHard ? 'هارد' : 'ميديم'})</strong></td><td><span>${massageDuration.toFixed(1)} د</span></td><td><span>${massagePrice.toFixed(2)} ج.م</span></td></tr>`;
                             } else if (isEconomyChecked) {
                                 document.getElementById(`treatment_style-${index}`).value = 'economy';
-                                massageDuration = 57.4 + (totalRepetitionsEco * 1.4);
-                                massagePrice = isHard ? 950.00 + (totalRepetitionsEco * 17) : 725.00 + (totalRepetitionsEco * 13);
+                                massageDuration = ecoBaseDur + (totalRepetitionsEco * ecoRepDur);
+                                massagePrice = (isHard ? ecoHardBase : ecoMedBase) + (totalRepetitionsEco * repUnitPrice);
                                 pricingRows.innerHTML = `<tr><td><strong>كامل الجسم اقتصادي (${isHard ? 'هارد' : 'ميديم'})</strong></td><td><span>${massageDuration.toFixed(1)} د</span></td><td><span>${massagePrice.toFixed(2)} ج.م</span></td></tr>`;
                             } else {
                                 // Regions only
-                                const durationValInt = totalRepetitionsInt * 1.8;
-                                const priceInt = totalRepetitionsInt * (isHard ? 17 : 13);
+                                const durationValInt = totalRepetitionsInt * intRepDur;
+                                const priceInt = totalRepetitionsInt * repUnitPrice;
 
-                                const durationValEco = totalRepetitionsEco * 1.4;
-                                const priceEco = totalRepetitionsEco * (isHard ? 17 : 13);
+                                const durationValEco = totalRepetitionsEco * ecoRepDur;
+                                const priceEco = totalRepetitionsEco * repUnitPrice;
 
                                 const treatmentStyleVal = document.getElementById(`treatment_style-${index}`).value || 'intensive';
 
@@ -2472,13 +2506,21 @@
                     const repsMap = (crackingStyle === 'intensive') ? crackingRepsIntensive : crackingRepsEconomy;
                     const countMap = (crackingStyle === 'intensive') ? crackingCountIntensive : crackingCountEconomy;
 
+                    const pCrackingCfg = (window.preventiveConfig && window.preventiveConfig.cracking) ? window.preventiveConfig.cracking : {};
+                    const crackingWholeIntPrice = Number(pCrackingCfg.whole_body_intensive_price ?? 600);
+                    const crackingWholeIntDur = Number(pCrackingCfg.whole_body_intensive_duration ?? 16.1);
+                    const crackingWholeEcoPrice = Number(pCrackingCfg.whole_body_economy_price ?? 450);
+                    const crackingWholeEcoDur = Number(pCrackingCfg.whole_body_economy_duration ?? 13.0);
+                    const crackingTechPrice = Number(pCrackingCfg.price_per_technique ?? 12);
+                    const crackingRepDur = Number(pCrackingCfg.duration_per_rep ?? 0.1);
+
                     if (crackingChoice === 'whole_body') {
                         if (crackingStyle === 'intensive') {
-                            crackingPrice = 600;
-                            crackingDuration = 16.1;
+                            crackingPrice = crackingWholeIntPrice;
+                            crackingDuration = crackingWholeIntDur;
                         } else {
-                            crackingPrice = 450;
-                            crackingDuration = 13.0;
+                            crackingPrice = crackingWholeEcoPrice;
+                            crackingDuration = crackingWholeEcoDur;
                         }
                         const labelStyle = crackingStyle === 'intensive' ? 'مكثف' : 'اقتصادي';
                         document.getElementById(`cracking_price_desc-${index}`).innerText = `تقويم الجسم كامل (${labelStyle})`;
@@ -2491,8 +2533,8 @@
                             if (countMap[rNum]) totalCrackingCount += countMap[rNum];
                         });
 
-                        crackingPrice = totalCrackingCount * 12.00;
-                        crackingDuration = totalCrackingReps * 0.1;
+                        crackingPrice = totalCrackingCount * crackingTechPrice;
+                        crackingDuration = totalCrackingReps * crackingRepDur;
                         const labelStyle = crackingStyle === 'intensive' ? 'مكثف' : 'اقتصادي';
                         document.getElementById(`cracking_price_desc-${index}`).innerText = `تقويم مناطق مخصصة (${att.selectedCrackingRegions.size}) - ${labelStyle}`;
                         document.getElementById(`cracking_price_value-${index}`).innerText = crackingPrice.toFixed(2) + ' ج.م';
@@ -2555,13 +2597,13 @@
                             totalCups += regionCups;
                         });
 
-                        hijamaDuration = 10 + totalCups;
+                        const pHijamaCfg = (window.preventiveConfig && window.preventiveConfig.hijama) ? window.preventiveConfig.hijama : {};
+                        const hijamaBaseDur = Number(pHijamaCfg.base_duration ?? 10);
+                        const hijamaDurPerCup = Number(pHijamaCfg.duration_per_cup ?? 1);
 
-                        let cupPrice = 45;
-                        if (totalCups > 20) { cupPrice = 35; }
-                        else if (totalCups >= 16) { cupPrice = 37; }
-                        else if (totalCups >= 11) { cupPrice = 40; }
-                        else { cupPrice = 45; }
+                        hijamaDuration = totalCups > 0 ? (hijamaBaseDur + (totalCups * hijamaDurPerCup)) : 0;
+
+                        const cupPrice = window.getPreventiveHijamaCupPrice(totalCups);
 
                         hijamaPrice = totalCups * cupPrice;
 

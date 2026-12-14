@@ -39,16 +39,9 @@ class HijamaHelper
     /**
      * Get cup unit price based on total cup count tier
      */
-    public static function getCupPrice(int $totalCups): int
+    public static function getCupPrice(int $totalCups): float
     {
-        if ($totalCups > 20) {
-            return 35;
-        } elseif ($totalCups >= 16) {
-            return 37;
-        } elseif ($totalCups >= 11) {
-            return 40;
-        }
-        return 45;
+        return PreventivePricingHelper::getHijamaCupPrice($totalCups);
     }
 
     /**
@@ -65,15 +58,13 @@ class HijamaHelper
             $totalCups += static::getRegionCups((int)$region, $style);
         }
 
-        $cupPrice = static::getCupPrice($totalCups);
-        $totalPrice = $totalCups * $cupPrice;
-        $duration = $totalCups > 0 ? (10 + $totalCups) : 0;
+        $calc = PreventivePricingHelper::calculateHijamaByCups($totalCups);
 
         return [
             'total_cups'  => $totalCups,
-            'cup_price'   => $cupPrice,
-            'total_price' => $totalPrice,
-            'duration'    => $duration,
+            'cup_price'   => $calc['cup_price'],
+            'total_price' => $calc['price'],
+            'duration'    => $calc['duration'],
         ];
     }
 }

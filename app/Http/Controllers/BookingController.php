@@ -92,12 +92,14 @@ class BookingController extends Controller
         $kashierService = app(\App\Services\KashierService::class);
         $kashierCommissionPercent = $kashierService->getCommissionPercent();
         $kashierCommissionFixed = $kashierService->getCommissionFixed();
+        $preventiveConfig = \App\Helpers\PreventivePricingHelper::getConfig();
 
         return view('booking.form', compact(
             'urgentBookingFee',
             'minBookingAmount',
             'chiroConfig',
             'massageConfig',
+            'preventiveConfig',
             'kashierCommissionPercent',
             'kashierCommissionFixed'
         ));

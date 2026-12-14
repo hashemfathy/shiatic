@@ -562,8 +562,8 @@ class VisitResource extends Resource
                                     ->numeric()
                                     ->minValue(1)
                                     ->default(1)
-                                    ->visible(fn (callable $get) => self::isUnitService($get('type')))
-                                    ->required(fn (callable $get) => self::isUnitService($get('type')))
+                                    ->visible(fn (callable $get) => self::requiresQuantityInput($get('type')))
+                                    ->required(fn (callable $get) => self::requiresQuantityInput($get('type')))
                                     ->dehydrated(true)
                                     ->live(debounce: 300)
                                     ->afterStateUpdated(function ($state, callable $set, callable $get) {
@@ -951,38 +951,24 @@ class VisitResource extends Resource
         ];
     }
 
-    public const UNIT_SERVICE_RATES = [
-        'إبر جافة' => 50.00,
-        'إبر تنشيطية' => 100.00,
-        'تأهيل' => 10.00,
-        'فحص' => 10.00,
-        'حجامة تشريطية' => 45.00,
-        'حجامة سليكونية' => 25.00,
-    ];
-
     public static function isUnitService(?string $type): bool
     {
-        return $type !== null && array_key_exists($type, self::UNIT_SERVICE_RATES);
+        return \App\Models\AdditionalService::findByName($type) !== null;
+    }
+
+    public static function requiresQuantityInput(?string $type): bool
+    {
+        return \App\Models\AdditionalService::requiresQuantity($type);
     }
 
     public static function calculateUnitServicePrice(?string $type, float|int|null $quantity = 1): float
     {
-        if (!self::isUnitService($type)) {
-            return 0.0;
-        }
-
-        $qty = max(0, (float) ($quantity ?? 0));
-        return round(self::UNIT_SERVICE_RATES[$type] * $qty, 2);
+        return \App\Models\AdditionalService::calculatePrice($type, $quantity);
     }
 
     public static function getUnitQuantityLabel(?string $type): string
     {
-        return match ($type) {
-            'إبر جافة', 'إبر تنشيطية' => 'عدد الإبر',
-            'تأهيل', 'فحص' => 'المدة (بالدقائق)',
-            'حجامة تشريطية', 'حجامة سليكونية' => 'عدد الكاسات',
-            default => 'العدد / الدقائق',
-        };
+        return \App\Models\AdditionalService::getQuantityLabel($type);
     }
 
     public const VIRTUAL_MAP_FIELDS = [
@@ -1055,14 +1041,7 @@ class VisitResource extends Resource
                 'كيروبراكتيك' => 'كيروبراكتيك',
                 'حجامة' => 'حجامة',
             ],
-            'خدمات بالعدد / الدقيقة' => [
-                'إبر جافة' => 'إبر جافة',
-                'إبر تنشيطية' => 'إبر تنشيطية',
-                'تأهيل' => 'تأهيل',
-                'فحص' => 'فحص',
-                'حجامة تشريطية' => 'حجامة تشريطية',
-                'حجامة سليكونية' => 'حجامة سليكونية',
-            ],
+            'خدمات إضافية (بالوحدة / ثابت)' => \App\Models\AdditionalService::getActiveOptions(),
         ];
 
         if ($currentType) {
